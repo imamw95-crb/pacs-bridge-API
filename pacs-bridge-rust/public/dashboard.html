@@ -109,6 +109,8 @@
   .stat .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 
   .grid { display: grid; gap: 16px; grid-template-columns: 360px minmax(0, 1fr); align-items: start; }
+.grid.solo { grid-template-columns: minmax(0, 1fr); }
+.grid.solo .studies { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
   @media (max-width: 1180px) { .grid { grid-template-columns: 1fr; } }
   .grid > .panel.worklist { position: sticky; top: calc(var(--header-h, 64px) + 12px); }
   @media (max-width: 1180px) { .grid > .panel.worklist { position: static; } }
@@ -399,7 +401,7 @@
       <div class="stat"><div class="label">Worklist</div><div class="value" id="statWorklist">—</div><div class="sub">order menunggu</div></div>
     </section>
 
-    <div class="grid">
+    <div class="grid" id="mainGrid">
       <!-- WORKLIST -->
       <section class="panel worklist" id="worklistPanel">
         <header>
@@ -952,6 +954,7 @@ let pendingClearCallback = false;
     $('btnStudySettings').style.display = currentRole === 'admin' ? '' : 'none';
     // Perawat: hanya hasil USG, tidak ada worklist/pengaturan.
     if ($('worklistPanel')) $('worklistPanel').style.display = currentRole === 'perawat' ? 'none' : '';
+    if ($('mainGrid')) $('mainGrid').classList.toggle('solo', currentRole === 'perawat');
     if (currentRole === 'perawat') studyModality = 'US';
     renderModalityTabs();
     $('pwdWarn').hidden = !defaultCreds;
