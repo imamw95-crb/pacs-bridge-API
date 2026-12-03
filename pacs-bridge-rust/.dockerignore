@@ -1,0 +1,9 @@
+/target
+/.env
+/storage/logs/*
+/data/audit.log
+/data/audit.log.1
+/data/callback.log
+/data/notify-state.json
+/data/expertise
+/data/*.lock

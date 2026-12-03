@@ -1,0 +1,10 @@
+# /etc/cron.d/pacs-notify — callback study baru ke SIMRS (bridge -> SIMRS), tiap menit.
+#
+# Dipasang otomatis oleh pacs-bridge-rust/deploy/deploy-rust.sh.
+# Butuh callback_url & callback_key di Pengaturan (data/settings.json).
+# Log: /var/log/pacs-notify.log (ringkasan) dan /opt/pacs-bridge/data/callback.log (per pengiriman).
+
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+
+* * * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:notify-studies --quiet >> /var/log/pacs-notify.log 2>&1

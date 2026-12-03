@@ -1,0 +1,38 @@
+[package]
+name = "pacs-bridge-rust"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+description = "Bridge SIMRS <-> Orthanc PACS (Laravel for Rust)"
+
+# Keep `app` as the library name; Laravel Rust applications always import as `app::`.
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { version = "0.1", default-features = false }
+mimalloc = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "time"] }
+tracing = "0.1"
+
+bcrypt = "0.16"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+crc32fast = "1"
+rand = "0.8"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+ab_glyph = "0.2"
+jpeg-encoder = "0.6"
+fs2 = "0.4"
+
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

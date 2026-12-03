@@ -44,6 +44,7 @@ Ringkas di bawah; tabel lengkap per file: `docs/REF-LINGKUNGAN.md` §2.
 | `deploy/` | `deploy.sh`, `cron-pacs-pull`, `cron-pacs-notify`, `nginx-pacs-bridge.conf`, `README.md`; `orthanc/` = stack compose Orthanc di server (container `orthanc` + `orthanc-proxy`) + unit systemd `orthanc-compose.service` & watchdog tiap 2 menit |
 | `integrations/codeigniter/` | adapter CI3 + CI4 (mode A Bridge API / mode B Orthanc) |
 | `docs/` | `REF-*.md` (detail AGENTS.md), `API-KEY-SIMRS.html/pdf` |
+| `pacs-bridge-rust/` | Rewrite **Laravel for Rust** dari bridge PHP (API + dashboard + worker cron); peta file & perintah di `pacs-bridge-rust/README.md` |
 | `API.md` / `PACS-ORTHANC.md` | referensi REST API / temuan server (besar — grep dulu) |
 | `setting.txt`, `data/settings.json` | config client (dibaca `src/Config.php`) / runtime dashboard |
 | `dicom-probe.py` | C-ECHO, MWL C-FIND, Study Root C-FIND |
@@ -60,7 +61,7 @@ Detail tiap alat (format accession PX, slice CT, alat IIS `192.168.10.110`): `do
 | Port 11112 server | milik `dicom-router` (AET `DCMROUTER`) = **router Kemenkes**, bukan Orthanc; C-FIND MWL lewat sini selalu 0 hasil |
 | Config server | `/tmp/orthanc.json` (generate dari `/etc/orthanc/*.json`) — jangan diedit; `DicomModalitiesInDatabase: true` → modality config di-seed ke DB tiap start |
 | PACS sumber (cron) | `192.168.10.15:11121`, AET `SANTESRV1`, `RetrieveMethod = C-GET` |
-| Bridge produksi | `http://10.4.0.10/`, container `pacs-bridge`, kode `/opt/pacs-bridge` |
+| Bridge produksi | `http://10.4.0.10/`, container `pacs-bridge` (sejak 2026-12-03: binary **Rust** dari `/opt/pacs-bridge-rust`, data tetap `/opt/pacs-bridge/data`); rollback PHP: image `pacs-bridge:1` |
 
 Alat terdaftar (`DicomModalities` + `worklist_devices`):
 

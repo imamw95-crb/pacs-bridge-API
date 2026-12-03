@@ -1,0 +1,47 @@
+use laravel::axum::extract::Extension;
+use laravel::http::Response;
+use laravel::prelude::*;
+
+use crate::pacs::Bridge;
+use crate::pacs::auth::{self, AuthContext};
+use crate::pacs::error::BridgeError;
+use crate::pacs::respond;
+
+/// `GET /instances/{id}/jpg`
+pub async fn jpg(
+    Extension(context): Extension<AuthContext>,
+    Params(id): Params<String>,
+    request: Request,
+) -> Result<Response, BridgeError> {
+    auth::require(&context)?;
+    let query = respond::query_map(&request);
+    let quality = respond::query_value(&query, "quality")
+        .parse::<u32>()
+        .unwrap_or(90)
+        .clamp(1, 100);
+
+    let image = Bridge::from_setting_file()
+        .studies()
+        .image_by_instance(&id, quality)
+        .await?;
+
+    Ok(respond::binary(image.content, &image.mime, &image.filename))
+}
+
+/// `GET /instances/{id}/file` — file DICOM asli.
+pub async fn file(
+    Extension(context): Extension<AuthContext>,
+    Params(id): Params<String>,
+) -> Result<Response, BridgeError> {
+    auth::require(&context)?;
+    let content = Bridge::from_setting_file()
+        .studies()
+        .dicom_instance(&id)
+        .await?;
+
+    Ok(respond::binary(
+        content,
+        "application/dicom",
+        &format!("{id}.dcm"),
+    ))
+}

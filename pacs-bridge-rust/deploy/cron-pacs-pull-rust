@@ -1,0 +1,14 @@
+# /etc/cron.d/pacs-pull — tarik study dari PACS sumber (SANTESRV1) ke Orthanc, tiap menit.
+#
+# Dipasang otomatis oleh pacs-bridge-rust/deploy/deploy-rust.sh.
+# Menjalankan binary Rust DI DALAM container (host tidak perlu Rust/PHP).
+# Cek hasil: tail -f /var/log/pacs-pull.log
+
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# tiap menit: tarik study baru hari ini (--quiet: hanya log kalau ada study masuk / gagal)
+* * * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:pull-santesrv1 --date=today --quiet >> /var/log/pacs-pull.log 2>&1
+
+# tiap jam menit ke-5: susulan study yang selesai lewat tengah malam
+5 * * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:pull-santesrv1 --date=yesterday --quiet >> /var/log/pacs-pull.log 2>&1

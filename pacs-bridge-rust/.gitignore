@@ -1,0 +1,10 @@
+/target
+/.env
+/storage/app/*.sqlite
+/storage/logs/*.log
+/data/audit.log
+/data/audit.log.1
+/data/callback.log
+/data/notify-state.json
+/data/expertise
+/data/*.lock
