@@ -71,6 +71,11 @@ Peran user dashboard:
 | `operator` | worklist, gambar/ZIP semua modalitas, ganti password sendiri |
 | `perawat` | **hanya hasil USG** (study/instance modalitas `US`) + ganti password sendiri; worklist, pengaturan, audit, draf AI, dan modalitas lain dibalas `403` |
 
+Daftar **Study & Gambar** memuat ulang dirinya otomatis saat study/gambar baru masuk:
+dashboard memantau `count_instances` dari `GET /health` tiap 15 detik, lalu memanggil
+`GET /studies/recent` tanpa spinner. Auto-refresh ditahan saat viewer/zoom terbuka, sedang
+mencari, atau tab browser tidak aktif — posisi baca dan filter pengguna tidak terganggu.
+
 ## Perintah konsol
 
 ```powershell

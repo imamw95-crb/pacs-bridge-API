@@ -835,6 +835,11 @@
 let pendingClearCallback = false;
   let studyLimit = 24;
   let currentRecent = null;
+  // Auto-refresh Study & Gambar: polling /health (count_instances) lalu render ulang tanpa spinner.
+  let studyReloading = false;
+  let lastInstanceCount = null;
+  let pendingNewInstances = 0;
+  let refreshTimersStarted = false;
   let worklistDevices = [];
   // status server Ollama (auto expertise): {enabled, reachable, model, ...}
   let aiInfo = { enabled: false, reachable: false, model: '' };
@@ -1042,8 +1047,17 @@ let pendingClearCallback = false;
       $('statStudies').textContent = h.count_studies ?? '—';
       $('statPatients').textContent = h.count_patients ?? '—';
       $('statInstances').textContent = h.count_instances ?? '—';
+      // Deteksi study/gambar baru dari kenaikan CountInstances Orthanc (tanpa endpoint baru).
+      const inst = typeof h.count_instances === 'number' ? h.count_instances : null;
+      if (inst !== null) {
+        if (lastInstanceCount !== null && inst > lastInstanceCount) {
+          pendingNewInstances += inst - lastInstanceCount;
+        }
+        lastInstanceCount = inst; // turun (study dihapus) cukup perbarui baseline
+      }
       renderWorklistStatus(h.worklist);
       $('lastUpdate').textContent = 'diperbarui ' + new Date().toLocaleTimeString('id-ID');
+      refreshStudiesIfNew();
     } catch (e) {
       $('statusDot').className = 'dot bad';
       $('statusText').textContent = 'Orthanc tidak terhubung';
@@ -1230,7 +1244,8 @@ let pendingClearCallback = false;
     box.appendChild(grid);
   }
 
-  async function loadRecent(dateParam, more) {
+  async function loadRecent(dateParam, more, opts) {
+    const silent = !!(opts && opts.silent);
     const ymd = dateParam === 'all' ? 'all' : (dateParam || inputToYmd($('dateInput').value) || todayYmd());
     if (!more) studyLimit = 24;
     currentRecent = ymd;
@@ -1239,8 +1254,12 @@ let pendingClearCallback = false;
     $('studyHint').textContent = ymd === 'all'
       ? 'Menampilkan study dari semua tanggal.'
       : 'Menampilkan study tanggal ' + ymdToInput(ymd) + '.';
-    $('studyBox').innerHTML = '<div class="empty"><span class="spin"></span> memuat study…</div>';
-    $('studyMoreRow').style.display = 'none';
+    if (!silent) {
+      $('studyBox').innerHTML = '<div class="empty"><span class="spin"></span> memuat study…</div>';
+      $('studyMoreRow').style.display = 'none';
+    }
+    studyReloading = true;
+    const scrollY = window.scrollY;
     try {
       const res = await api('studies/recent?limit=' + studyLimit + '&date=' + encodeURIComponent(ymd)
         + (mod ? '&modality=' + encodeURIComponent(mod) : ''));
@@ -1273,9 +1292,38 @@ let pendingClearCallback = false;
 
       const allBtn = $('btnEmptyAll');
       if (allBtn) allBtn.addEventListener('click', () => { $('dateInput').value = ''; loadRecent('all'); });
+
+      if (silent) {
+        // Kartu baru di posisi teratas jangan menggeser posisi baca pengguna.
+        window.scrollTo(0, scrollY);
+        const baru = pendingNewInstances;
+        pendingNewInstances = 0;
+        if (baru > 0) {
+          toast('📥 ' + baru + ' gambar baru masuk' + (modLabel ? ' · ' + modLabel : ''));
+        }
+      }
     } catch (e) {
-      $('studyBox').innerHTML = '<div class="empty">Gagal memuat: ' + esc(e.message) + '</div>';
+      // Muat otomatis yang gagal tidak boleh menghapus daftar yang sudah tampil.
+      if (!silent) $('studyBox').innerHTML = '<div class="empty">Gagal memuat: ' + esc(e.message) + '</div>';
+    } finally {
+      studyReloading = false;
     }
+  }
+
+  // Auto-refresh hanya saat tampilan study sedang terlihat & tidak sedang dipakai
+  // (viewer/zoom terbuka, sedang mencari, atau memfilter tanggal lampau).
+  function studyAutoRefreshAllowed() {
+    if (studyReloading || document.hidden) return false;
+    if ($('modal').classList.contains('open')) return false;
+    if ($('searchInput').value.trim() !== '') return false;
+    const ymd = currentRecent === 'all' ? 'all' : (currentRecent || todayYmd());
+    return ymd === 'all' || ymd === todayYmd();
+  }
+
+  function refreshStudiesIfNew() {
+    if (pendingNewInstances <= 0 || !studyAutoRefreshAllowed()) return;
+    // more=true: jangan reset "Muat lebih banyak" yang sudah diklik pengguna.
+    loadRecent(undefined, true, { silent: true });
   }
 
   async function search() {
@@ -2343,6 +2391,16 @@ let pendingClearCallback = false;
   async function boot() {
     $('dateInput').value = ymdToInput(todayYmd());
     await loadHealth();
+    // /health ringan → pemicu auto-refresh study (berlaku juga untuk perawat/USG).
+    // Timer dipasang sekali saja supaya login ulang tidak menumpuk polling.
+    if (!refreshTimersStarted) {
+      refreshTimersStarted = true;
+      setInterval(() => { if (currentUser) loadHealth(); }, 15000);
+      setInterval(() => { if (currentUser && !document.hidden && currentRole !== 'perawat') loadWorklist(); }, 30000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && currentUser) loadHealth();
+      });
+    }
     if (currentRole === 'perawat') {
       loadRecent(studyFilter === 'all' ? 'all' : todayYmd());
       return;
@@ -2352,7 +2410,6 @@ let pendingClearCallback = false;
     fillAccession();
     loadWorklist();
     loadRecent(studyFilter === 'all' ? 'all' : todayYmd());
-    setInterval(() => { loadHealth(); loadWorklist(); }, 30000);
   }
 
   (async function init() {
