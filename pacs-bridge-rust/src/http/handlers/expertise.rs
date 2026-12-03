@@ -15,7 +15,7 @@ pub async fn show(
     Extension(context): Extension<AuthContext>,
     Params(key): Params<String>,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
 
     match Bridge::from_setting_file().expertise().stored(&key) {
         Some(draft) => Ok(respond::ok(draft)),
@@ -32,7 +32,7 @@ pub async fn generate(
     Params(key): Params<String>,
     body: Bytes,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let bridge = Bridge::from_setting_file();
 
     if !bridge.expertise_enabled() {
@@ -74,7 +74,7 @@ pub async fn generate(
 pub async fn ollama_status(
     Extension(context): Extension<AuthContext>,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let bridge = Bridge::from_setting_file();
     let enabled = bridge.expertise_enabled();
 

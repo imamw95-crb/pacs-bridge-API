@@ -10,7 +10,7 @@ use crate::pacs::auth::{self, AuthContext};
 use crate::pacs::error::BridgeError;
 use crate::pacs::respond;
 use crate::pacs::settings::Settings;
-use crate::pacs::studies::StudyService;
+use crate::pacs::studies::{StudyService, modality_has};
 
 /// `GET /studies/recent` — daftar study terbaru dengan filter tanggal & modalitas.
 pub async fn recent(
@@ -52,6 +52,10 @@ pub async fn recent(
     let mut modality = respond::query_value(&query, "modality").to_uppercase();
     if modality == "ALL" {
         modality.clear();
+    }
+    // Perawat hanya boleh melihat hasil USG: parameter modalitas diabaikan.
+    if context.is_perawat() {
+        modality = "US".to_owned();
     }
     if !modality.is_empty()
         && !((1..=16).contains(&modality.chars().count())
@@ -132,18 +136,21 @@ pub async fn index(
     if !accession.is_empty() {
         let found = studies.find_by_accession(&accession).await?;
         let found = studies.attach_modalities(found, None).await?;
+        let found = only_allowed(&context, found);
 
         return Ok(respond::ok(Value::Array(found)));
     }
     if !patient_id.is_empty() {
         let found = studies.find_by_patient_id(&patient_id, 20).await?;
         let found = studies.attach_modalities(found, None).await?;
+        let found = only_allowed(&context, found);
 
         return Ok(respond::ok(Value::Array(found)));
     }
     if !name.is_empty() {
         let found = studies.find_by_patient_name(&name, 50).await?;
         let found = studies.attach_modalities(found, None).await?;
+        let found = only_allowed(&context, found);
 
         return Ok(respond::ok(Value::Array(found)));
     }
@@ -199,6 +206,7 @@ async fn image_for(
     }
 
     let mut studies = Bridge::from_setting_file().studies();
+    ensure_us_for_perawat(&context, &mut studies, &key).await?;
     let image = studies
         .image_by_key(&key, format, quality, width, watermark)
         .await?;
@@ -234,6 +242,7 @@ pub async fn images(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_owned();
+    ensure_study_value_allowed(&context, &mut studies, &study).await?;
     let list = studies.image_list(&study_id).await?;
     if list.is_empty() {
         return Err(BridgeError::not_found(
@@ -269,6 +278,7 @@ pub async fn zip_jpg(
     }
 
     let mut studies = Bridge::from_setting_file().studies();
+    ensure_us_for_perawat(&context, &mut studies, &key).await?;
     let archive = studies.zip_jpeg_by_key(&key, quality, watermark).await?;
 
     let Some(archive) = archive else {
@@ -304,6 +314,7 @@ pub async fn zip(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_owned();
+    ensure_study_value_allowed(&context, &mut studies, &study).await?;
     let accession = study
         .get("MainDicomTags")
         .and_then(|tags| tags.get("AccessionNumber"))
@@ -362,4 +373,55 @@ pub fn today_ymd() -> String {
     let (year, month, day, _, _, _) = audit::local_parts();
 
     format!("{year:04}{month:02}{day:02}")
+}
+
+/// Perawat hanya boleh melihat study dengan modalitas US; staf/API key tidak dibatasi.
+fn only_allowed(context: &AuthContext, studies: Vec<Value>) -> Vec<Value> {
+    if context.is_perawat() {
+        studies
+            .into_iter()
+            .filter(|study| modality_has(study, "US"))
+            .collect()
+    } else {
+        studies
+    }
+}
+
+async fn ensure_study_value_allowed(
+    context: &AuthContext,
+    studies: &mut StudyService,
+    study: &Value,
+) -> Result<(), BridgeError> {
+    if !context.is_perawat() {
+        return Ok(());
+    }
+
+    let enriched = studies.attach_modalities(vec![study.clone()], None).await?;
+    let allowed = enriched
+        .first()
+        .map(|item| modality_has(item, "US"))
+        .unwrap_or(false);
+    if !allowed {
+        return Err(BridgeError::forbidden(
+            "Peran perawat hanya dapat mengakses hasil USG.",
+        ));
+    }
+
+    Ok(())
+}
+
+async fn ensure_us_for_perawat(
+    context: &AuthContext,
+    studies: &mut StudyService,
+    key: &str,
+) -> Result<(), BridgeError> {
+    if !context.is_perawat() {
+        return Ok(());
+    }
+
+    if let Some(study) = studies.find_one_by_key(key).await? {
+        ensure_study_value_allowed(context, studies, &study).await?;
+    }
+
+    Ok(())
 }

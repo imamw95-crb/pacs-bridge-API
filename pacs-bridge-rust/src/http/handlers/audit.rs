@@ -13,7 +13,7 @@ pub async fn index(
     Extension(context): Extension<AuthContext>,
     request: Request,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     if !context.session_valid || !context.is_admin {
         return Err(BridgeError::forbidden(
             "Riwayat audit hanya bisa dibaca dengan sesi login manager.",

@@ -401,7 +401,7 @@
 
     <div class="grid">
       <!-- WORKLIST -->
-      <section class="panel worklist">
+      <section class="panel worklist" id="worklistPanel">
         <header>
           <div class="row">
             <div>
@@ -606,10 +606,12 @@
       </div>
 
       <div class="sec" id="secUsers">
-        <h4>Pengguna dashboard (manager &amp; operator)</h4>
+        <h4>Pengguna dashboard (manager, operator &amp; perawat)</h4>
         <div class="muted" style="margin-bottom:10px">
           Akun <b>operator</b> bisa membuat order worklist, melihat gambar, dan mengunduh ZIP/JPG,
           tetapi <b>tidak bisa</b> membuka Pengaturan, mengubah konfigurasi, atau mengelola user.
+          Akun <b>perawat</b> hanya bisa membuka hasil <b>USG (patologi anatomi / ultrasound)</b> — worklist,
+          pengaturan, dan modalitas lain ditolak.
         </div>
         <div class="users-head">
           <span>Username</span><span>Peran</span><span>Password baru (opsional)</span><span></span>
@@ -886,6 +888,11 @@ let pendingClearCallback = false;
   }
 
   function renderModalityTabs() {
+    if (currentRole === 'perawat') {
+      studyModality = 'US';
+      $('modTabs').innerHTML = `<button type="button" class="active" data-mod="US" role="tab">USG (US)</button>`;
+      return;
+    }
     const codes = modalityTabCodes();
     if (studyModality !== '' && codes.indexOf(studyModality) === -1) studyModality = '';
     const buttons = [`<button type="button"${studyModality === '' ? ' class="active"' : ''} data-mod="" role="tab">Semua</button>`];
@@ -928,18 +935,28 @@ let pendingClearCallback = false;
     setTimeout(() => target.focus(), 50);
   }
 
+  function roleLabel(role) {
+    if (role === 'admin') return 'manager';
+    if (role === 'perawat') return 'perawat';
+    return 'operator';
+  }
+
   function showShell(user, role) {
     currentUser = user;
     currentRole = role || 'operator';
     $('login').style.display = 'none';
     $('shell').classList.remove('hidden');
     $('userName').textContent = user || 'admin';
-    $('userRole').textContent = currentRole === 'admin' ? 'manager' : 'operator';
+    $('userRole').textContent = roleLabel(currentRole);
     $('btnSettings').style.display = currentRole === 'admin' ? '' : 'none';
     $('btnStudySettings').style.display = currentRole === 'admin' ? '' : 'none';
+    // Perawat: hanya hasil USG, tidak ada worklist/pengaturan.
+    if ($('worklistPanel')) $('worklistPanel').style.display = currentRole === 'perawat' ? 'none' : '';
+    if (currentRole === 'perawat') studyModality = 'US';
+    renderModalityTabs();
     $('pwdWarn').hidden = !defaultCreds;
     if ($('accountWho')) {
-      $('accountWho').textContent = (user || '—') + ' · ' + (currentRole === 'admin' ? 'manager' : 'operator');
+      $('accountWho').textContent = (user || '—') + ' · ' + roleLabel(currentRole);
     }
     syncHeaderHeight();
   }
@@ -2042,6 +2059,7 @@ let pendingClearCallback = false;
       <select class="u-role">
         <option value="operator"${u.role === 'operator' ? ' selected' : ''}>Operator</option>
         <option value="admin"${u.role === 'admin' ? ' selected' : ''}>Manager</option>
+        <option value="perawat"${u.role === 'perawat' ? ' selected' : ''}>Perawat (USG)</option>
       </select>
       <input class="u-pass" type="password" placeholder="(kosongkan = tetap)" autocomplete="new-password">
       <div class="row" style="gap:6px">
@@ -2119,7 +2137,7 @@ let pendingClearCallback = false;
 
   /* ---------- akun (ganti password sendiri) ---------- */
   function openAccount() {
-    $('accountWho').textContent = (currentUser || '—') + ' · ' + (currentRole === 'admin' ? 'manager' : 'operator');
+    $('accountWho').textContent = (currentUser || '—') + ' · ' + roleLabel(currentRole);
     $('account').classList.add('open');
   }
 
@@ -2265,7 +2283,11 @@ let pendingClearCallback = false;
   });
 
   /* ---------- misc ---------- */
-  $('btnRefresh').addEventListener('click', () => { loadHealth(); loadWorklist(); loadRecent(); });
+  $('btnRefresh').addEventListener('click', () => {
+    loadHealth();
+    if (currentRole !== 'perawat') loadWorklist();
+    loadRecent();
+  });
   $('btnWorklistRefresh').addEventListener('click', loadWorklist);
 
   $('modal').addEventListener('click', (e) => {
@@ -2318,6 +2340,10 @@ let pendingClearCallback = false;
   async function boot() {
     $('dateInput').value = ymdToInput(todayYmd());
     await loadHealth();
+    if (currentRole === 'perawat') {
+      loadRecent(studyFilter === 'all' ? 'all' : todayYmd());
+      return;
+    }
     await loadOllama();
     loadDevices();
     fillAccession();

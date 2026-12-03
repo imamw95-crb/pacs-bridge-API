@@ -63,13 +63,29 @@ cargo +stable-x86_64-pc-windows-gnu build --release
 Sesi dashboard memakai cookie bertanda tangan HMAC-SHA256 (kunci `APP_KEY`), bukan tabel sesi
 server — tidak ada database yang dibutuhkan. Login default pertama: `admin` / `admin`.
 
+Peran user dashboard:
+
+| Peran | Akses |
+|---|---|
+| `admin` (manager) | semua, termasuk Pengaturan, user, audit, modality |
+| `operator` | worklist, gambar/ZIP semua modalitas, ganti password sendiri |
+| `perawat` | **hanya hasil USG** (study/instance modalitas `US`) + ganti password sendiri; worklist, pengaturan, audit, draf AI, dan modalitas lain dibalas `403` |
+
 ## Perintah konsol
 
 ```powershell
 cargo run -- pacs:notify-studies --dry-run --latest
 cargo run -- pacs:pull-santesrv1 --dry-run --date=today
+cargo run -- pacs:user-add perawat perawat --role=perawat   # tambah user tanpa sesi manager
+cargo run -- pacs:user-list
 cargo run -- list
 cargo test
+```
+
+Di container produksi:
+
+```bash
+docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:user-add perawat perawat --role=perawat
 ```
 
 Cron produksi (menggantikan `php tools/*.php`):
@@ -169,3 +185,7 @@ Terhadap Orthanc `10.4.0.10:8042` (read-only) dan data uji yang langsung dihapus
 - `/studies/recent`, `/studies?accession=`, `/studies/{key}/jpg|png|images|zip-jpg|zip`,
   `/instances/{id}/jpg|file`
 - `pacs:notify-studies --dry-run --latest`, `pacs:pull-santesrv1 --dry-run`
+- Peran `perawat` (user uji `perawat`/`perawat`): `/studies/recent` hanya `US` walau
+  diminta `modality=DX`, `/studies/{acc DX}/jpg|png|images|zip*` → `403`, `/studies/{id US}/*` → `200`,
+  `/instances/{instance US}/jpg` → `200`, `/instances/{instance DX}/jpg` → `403`, `/worklists`,
+  `/settings`, `/users`, `/audit`, `/expertise` → `403`; API key staf tetap `200`.

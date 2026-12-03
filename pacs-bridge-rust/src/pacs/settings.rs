@@ -7,7 +7,9 @@ use crate::pacs::paths;
 
 pub const ROLE_ADMIN: &str = "admin";
 pub const ROLE_OPERATOR: &str = "operator";
-pub const ROLES: [&str; 2] = [ROLE_ADMIN, ROLE_OPERATOR];
+/// Perawat: hanya boleh membaca hasil USG (study dengan modalitas US).
+pub const ROLE_PERAWAT: &str = "perawat";
+pub const ROLES: [&str; 3] = [ROLE_ADMIN, ROLE_OPERATOR, ROLE_PERAWAT];
 
 #[derive(Debug, Clone)]
 pub struct UserRecord {
@@ -234,7 +236,7 @@ impl Settings {
         let role = role.trim().to_lowercase();
         if !ROLES.contains(&role.as_str()) {
             return Err(BridgeError::validation(
-                "Peran harus \"admin\" (manager) atau \"operator\"",
+                "Peran harus \"admin\" (manager), \"operator\", atau \"perawat\" (hasil USG)",
             ));
         }
 
@@ -266,7 +268,7 @@ impl Settings {
             let new_role = role.trim().to_lowercase();
             if !ROLES.contains(&new_role.as_str()) {
                 return Err(BridgeError::validation(
-                    "Peran harus \"admin\" (manager) atau \"operator\"",
+                    "Peran harus \"admin\" (manager), \"operator\", atau \"perawat\" (hasil USG)",
                 ));
             }
             if user.role == ROLE_ADMIN && new_role != ROLE_ADMIN && self.count_admins() <= 1 {

@@ -11,7 +11,7 @@ use crate::pacs::respond;
 use crate::pacs::settings::Settings;
 
 pub async fn show(Extension(context): Extension<AuthContext>) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
 
     let settings = Settings::default();
     let mut payload = Value::Object(settings.public_values());

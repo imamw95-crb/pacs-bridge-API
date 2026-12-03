@@ -630,6 +630,31 @@ impl StudyService {
         }))
     }
 
+    /// Modality satu instance (dari seri induknya), huruf besar.
+    pub async fn instance_modality(&self, instance_id: &str) -> Result<String, BridgeError> {
+        let instance = self
+            .client
+            .instance(instance_id)
+            .await
+            .map_err(BridgeError::from)?;
+        let series_id = text_of(instance.get("ParentSeries"));
+        if series_id.is_empty() {
+            return Ok(String::new());
+        }
+        let series = self
+            .client
+            .series(&series_id)
+            .await
+            .map_err(BridgeError::from)?;
+
+        Ok(text_of(
+            series
+                .get("MainDicomTags")
+                .and_then(|tags| tags.get("Modality")),
+        )
+        .to_uppercase())
+    }
+
     pub async fn dicom_instance(&self, instance_id: &str) -> Result<Vec<u8>, BridgeError> {
         self.client
             .binary(&format!("/instances/{}/file", encode(instance_id)), &[])
@@ -1155,6 +1180,18 @@ pub fn query_one(key: &str, value: &str) -> Map<String, Value> {
     query.insert(key.to_owned(), Value::String(value.to_owned()));
 
     query
+}
+
+/// Apakah study memiliki modalitas tertentu (mendukung nilai gabungan seperti `DX/US`).
+pub fn modality_has(study: &Value, code: &str) -> bool {
+    let value = study
+        .get("MainDicomTags")
+        .and_then(|tags| tags.get("Modality"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_uppercase();
+
+    value.split('/').any(|part| part.trim() == code)
 }
 
 pub fn text_of(value: Option<&Value>) -> String {

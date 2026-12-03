@@ -1,4 +1,4 @@
-use laravel::axum::extract::Extension;
+﻿use laravel::axum::extract::Extension;
 use laravel::http::Response;
 use laravel::prelude::*;
 
@@ -14,6 +14,7 @@ pub async fn jpg(
     request: Request,
 ) -> Result<Response, BridgeError> {
     auth::require(&context)?;
+    ensure_perawat_allowed(&context, &id).await?;
     let query = respond::query_map(&request);
     let quality = respond::query_value(&query, "quality")
         .parse::<u32>()
@@ -34,6 +35,7 @@ pub async fn file(
     Params(id): Params<String>,
 ) -> Result<Response, BridgeError> {
     auth::require(&context)?;
+    ensure_perawat_allowed(&context, &id).await?;
     let content = Bridge::from_setting_file()
         .studies()
         .dicom_instance(&id)
@@ -44,4 +46,26 @@ pub async fn file(
         "application/dicom",
         &format!("{id}.dcm"),
     ))
+}
+
+/// Perawat hanya boleh membuka instance dari seri USG.
+async fn ensure_perawat_allowed(
+    context: &AuthContext,
+    instance_id: &str,
+) -> Result<(), BridgeError> {
+    if !context.is_perawat() {
+        return Ok(());
+    }
+
+    let modality = Bridge::from_setting_file()
+        .studies()
+        .instance_modality(instance_id)
+        .await?;
+    if modality != "US" {
+        return Err(BridgeError::forbidden(
+            "Peran perawat hanya dapat mengakses hasil USG.",
+        ));
+    }
+
+    Ok(())
 }

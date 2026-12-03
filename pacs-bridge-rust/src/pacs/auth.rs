@@ -33,6 +33,11 @@ impl AuthContext {
         self.session_valid || self.api_key_valid
     }
 
+    /// Peran `perawat` hanya boleh membaca hasil USG.
+    pub fn is_perawat(&self) -> bool {
+        self.session_valid && self.role.as_deref() == Some(crate::pacs::settings::ROLE_PERAWAT)
+    }
+
     pub fn via(&self) -> &'static str {
         if self.session_valid {
             "session"
@@ -106,6 +111,18 @@ pub fn require_admin(context: &AuthContext) -> Result<(), crate::pacs::error::Br
     if !context.session_valid || !context.is_admin {
         return Err(crate::pacs::error::BridgeError::forbidden(
             "Aksi ini hanya untuk sesi login manager.",
+        ));
+    }
+
+    Ok(())
+}
+
+/// Staf (manager/operator) atau API key untuk SIMRS. Perawat ditolak.
+pub fn require_staff(context: &AuthContext) -> Result<(), crate::pacs::error::BridgeError> {
+    require(context)?;
+    if context.is_perawat() {
+        return Err(crate::pacs::error::BridgeError::forbidden(
+            "Peran perawat hanya dapat mengakses hasil USG.",
         ));
     }
 

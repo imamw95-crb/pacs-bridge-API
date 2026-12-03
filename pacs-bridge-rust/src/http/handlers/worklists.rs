@@ -11,7 +11,7 @@ use crate::pacs::error::BridgeError;
 use crate::pacs::respond;
 
 pub async fn index(Extension(context): Extension<AuthContext>) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let items = Bridge::from_setting_file().worklist().all().await?;
 
     Ok(respond::ok(Value::Array(items)))
@@ -21,7 +21,7 @@ pub async fn store(
     Extension(context): Extension<AuthContext>,
     body: Bytes,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let data = respond::body_object(&body)?;
     let result = Bridge::from_setting_file().worklist().create(&data).await?;
 
@@ -69,7 +69,7 @@ pub async fn status(
     Extension(context): Extension<AuthContext>,
     Params(key): Params<String>,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let bridge = Bridge::from_setting_file();
     let entry = bridge.worklist().find_by_accession(&key).await?;
 
@@ -170,7 +170,7 @@ pub async fn show(
     Extension(context): Extension<AuthContext>,
     Params(id): Params<String>,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let item = Bridge::from_setting_file().worklist().get(&id).await?;
 
     Ok(respond::ok(item))
@@ -181,7 +181,7 @@ pub async fn update(
     Params(id): Params<String>,
     body: Bytes,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let data = respond::body_object(&body)?;
     let result = Bridge::from_setting_file()
         .worklist()
@@ -208,7 +208,7 @@ pub async fn destroy(
     Extension(context): Extension<AuthContext>,
     Params(id): Params<String>,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let bridge = Bridge::from_setting_file();
     let accession = bridge
         .worklist()
@@ -238,7 +238,7 @@ pub async fn destroy(
 pub async fn next_accession(
     Extension(context): Extension<AuthContext>,
 ) -> Result<Response, BridgeError> {
-    auth::require(&context)?;
+    auth::require_staff(&context)?;
     let accession = Bridge::from_setting_file()
         .worklist()
         .next_accession_number()

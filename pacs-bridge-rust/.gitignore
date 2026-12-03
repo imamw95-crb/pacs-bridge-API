@@ -8,3 +8,5 @@
 /data/notify-state.json
 /data/expertise
 /data/*.lock
+/data/settings.json
+/data/users.json
