@@ -52,7 +52,14 @@ pub struct JpegArchive {
 #[derive(Debug, Clone)]
 pub struct StudyService {
     client: OrthancClient,
-    modality_date_memo: HashMap<String, HashMap<String, String>>,
+    modality_date_memo: HashMap<String, HashMap<String, StudyMeta>>,
+}
+
+/// Modalitas + StationName per study (dari seri), di-cache per tanggal.
+#[derive(Debug, Clone, Default)]
+struct StudyMeta {
+    modality: String,
+    station: String,
 }
 
 impl StudyService {
@@ -206,9 +213,9 @@ impl StudyService {
             return Ok(studies);
         }
 
-        let mut map: HashMap<String, String> = HashMap::new();
+        let mut map: HashMap<String, StudyMeta> = HashMap::new();
         for day in modality_dates(&studies, date) {
-            let day_map = self.modalities_by_date(&day).await;
+            let day_map = self.study_meta_by_date(&day).await;
             map.extend(day_map);
         }
 
@@ -217,7 +224,7 @@ impl StudyService {
             if id.is_empty() {
                 continue;
             }
-            let Some(modality) = map.get(&id) else {
+            let Some(meta) = map.get(&id) else {
                 continue;
             };
 
@@ -228,14 +235,27 @@ impl StudyService {
                 .entry("MainDicomTags")
                 .or_insert_with(|| Value::Object(Map::new()));
             if let Some(tags) = tags.as_object_mut() {
-                tags.insert("Modality".to_owned(), Value::String(modality.clone()));
+                if !meta.modality.is_empty() {
+                    tags.insert(
+                        "Modality".to_owned(),
+                        Value::String(meta.modality.clone()),
+                    );
+                }
+                // StationName dipakai viewer/dashboard untuk membedakan alat
+                // bermodalitas sama (mis. USG vs USG Jantung).
+                if !meta.station.is_empty() {
+                    tags.insert(
+                        "StationName".to_owned(),
+                        Value::String(meta.station.clone()),
+                    );
+                }
             }
         }
 
         Ok(studies)
     }
 
-    async fn modalities_by_date(&mut self, date: &str) -> HashMap<String, String> {
+    async fn study_meta_by_date(&mut self, date: &str) -> HashMap<String, StudyMeta> {
         if let Some(cached) = self.modality_date_memo.get(date) {
             return cached.clone();
         }
@@ -245,33 +265,34 @@ impl StudyService {
             .find(&query_one("StudyDate", date), "Series", 0, true, &[])
             .await;
 
-        let mut map: HashMap<String, String> = HashMap::new();
+        let mut map: HashMap<String, StudyMeta> = HashMap::new();
         if let Ok(series) = series {
             for item in series {
                 let study_id = text_of(item.get("ParentStudy"));
-                let modality = text_of(
-                    item.get("MainDicomTags")
-                        .and_then(|tags| tags.get("Modality")),
-                )
-                .to_uppercase();
+                let tags = item.get("MainDicomTags");
+                let modality = text_of(tags.and_then(|tags| tags.get("Modality"))).to_uppercase();
+                let station = text_of(tags.and_then(|tags| tags.get("StationName")));
                 if study_id.is_empty() || modality.is_empty() {
                     continue;
                 }
-                match map.get_mut(&study_id) {
-                    None => {
-                        map.insert(study_id, modality);
+
+                let entry = map.entry(study_id).or_default();
+                if !entry.modality.split('/').any(|value| value == modality) {
+                    if entry.modality.is_empty() {
+                        entry.modality = modality;
+                    } else {
+                        entry.modality.push('/');
+                        entry.modality.push_str(&modality);
                     }
-                    Some(existing) => {
-                        if !existing.split('/').any(|value| value == modality) {
-                            existing.push('/');
-                            existing.push_str(&modality);
-                        }
-                    }
+                }
+                if entry.station.is_empty() && !station.is_empty() {
+                    entry.station = station;
                 }
             }
         }
 
-        self.modality_date_memo.insert(date.to_owned(), map.clone());
+        self.modality_date_memo
+            .insert(date.to_owned(), map.clone());
 
         map
     }
@@ -355,6 +376,110 @@ impl StudyService {
             .find(&query, "Study", limit, true, &[])
             .await
             .map_err(BridgeError::from)
+    }
+
+    /// Saring study menurut alat pengirim: `StationName` study (bila diisi) atau
+    /// metadata Orthanc `RemoteAET` (AET pengirim C-STORE).
+    pub async fn filter_by_station(
+        &self,
+        studies: Vec<Value>,
+        aet: Option<&str>,
+        station: Option<&str>,
+    ) -> Vec<Value> {
+        let wanted_aet = aet.unwrap_or("").trim();
+        let wanted_station = station.unwrap_or("").trim();
+        if wanted_aet.is_empty() && wanted_station.is_empty() {
+            return studies;
+        }
+
+        // StationName sudah diisi attach_modalities → cek murah dulu.
+        let mut out: Vec<Value> = Vec::new();
+        let mut pending: Vec<Value> = Vec::new();
+        for study in studies {
+            if !wanted_station.is_empty() && station_matches(&study, wanted_station) {
+                out.push(study);
+            } else if wanted_aet.is_empty() {
+                continue;
+            } else {
+                pending.push(study);
+            }
+        }
+        if wanted_aet.is_empty() {
+            return out;
+        }
+
+        let this = self;
+        for chunk in pending.chunks(16) {
+            let checks = chunk.iter().map(|study| async move {
+                let matched = this
+                    .source_aet(study)
+                    .await
+                    .map(|value| value.eq_ignore_ascii_case(wanted_aet))
+                    .unwrap_or(false);
+                (study, matched)
+            });
+            for (study, matched) in futures_util::future::join_all(checks).await {
+                if matched {
+                    out.push(study.clone());
+                }
+            }
+        }
+
+        out
+    }
+
+    /// AET pengirim (metadata `RemoteAET`) seri pertama satu study.
+    pub async fn source_aet(&self, study: &Value) -> Option<String> {
+        let series_id = array_of_strings(study.get("Series")).into_iter().next()?;
+        self.series_source_aet(&series_id).await
+    }
+
+    /// Modality + StationName satu instance (dari seri induknya).
+    pub async fn instance_series_info(
+        &self,
+        instance_id: &str,
+    ) -> Result<(String, String), BridgeError> {
+        let instance = self
+            .client
+            .instance(instance_id)
+            .await
+            .map_err(BridgeError::from)?;
+        let series_id = text_of(instance.get("ParentSeries"));
+        if series_id.is_empty() {
+            return Ok((String::new(), String::new()));
+        }
+        let series = self
+            .client
+            .series(&series_id)
+            .await
+            .map_err(BridgeError::from)?;
+        let tags = series.get("MainDicomTags");
+
+        Ok((
+            text_of(tags.and_then(|tags| tags.get("Modality"))).to_uppercase(),
+            text_of(tags.and_then(|tags| tags.get("StationName"))),
+        ))
+    }
+
+    /// AET pengirim (metadata `RemoteAET`) satu instance.
+    pub async fn instance_source_aet(&self, instance_id: &str) -> Option<String> {
+        let path = format!("/instances/{}/metadata/RemoteAET", encode(instance_id));
+
+        self.plain_metadata(&path).await
+    }
+
+    async fn series_source_aet(&self, series_id: &str) -> Option<String> {
+        let path = format!("/series/{}/metadata/RemoteAET", encode(series_id));
+
+        self.plain_metadata(&path).await
+    }
+
+    /// Metadata Orthanc berbentuk teks biasa (bukan JSON), mis. `RemoteAET`.
+    async fn plain_metadata(&self, path: &str) -> Option<String> {
+        let raw = self.client.binary(path, &[]).await.ok()?;
+        let value = String::from_utf8_lossy(&raw).trim().to_owned();
+
+        if value.is_empty() { None } else { Some(value) }
     }
 
     pub async fn study(&self, study_id: &str) -> Result<Value, BridgeError> {
@@ -1301,6 +1426,21 @@ pub fn modality_has(study: &Value, code: &str) -> bool {
         .to_uppercase();
 
     value.split('/').any(|part| part.trim() == code)
+}
+
+/// StationName study (diisi `attach_modalities`) sama dengan nama stasiun alat?
+pub fn station_matches(study: &Value, station: &str) -> bool {
+    let wanted = station.trim();
+    if wanted.is_empty() {
+        return false;
+    }
+
+    study
+        .get("MainDicomTags")
+        .and_then(|tags| tags.get("StationName"))
+        .and_then(Value::as_str)
+        .map(|value| value.trim().eq_ignore_ascii_case(wanted))
+        .unwrap_or(false)
 }
 
 pub fn text_of(value: Option<&Value>) -> String {

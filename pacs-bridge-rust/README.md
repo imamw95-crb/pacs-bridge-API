@@ -69,7 +69,7 @@ Peran user dashboard:
 |---|---|
 | `admin` (manager) | semua, termasuk Pengaturan, user, audit, modality |
 | `operator` | worklist, gambar/ZIP semua modalitas, ganti password sendiri |
-| `perawat` | **hanya hasil USG** (study/instance modalitas `US`) + ganti password sendiri; worklist, pengaturan, audit, draf AI, dan modalitas lain dibalas `403` |
+| `perawat` | **hanya hasil USG** (study/instance modalitas `US`) + ganti password sendiri; bila `perawat_aet`/`perawat_station` diisi (Pengaturan → Tampilan & akses), hanya study dari alat itu — dicocokkan dengan metadata Orthanc `RemoteAET` **atau** `StationName` (mis. `USGJANTUNG` / `DESKTOP-G0OC186`); worklist, pengaturan, audit, draf AI, dan modalitas lain dibalas `403` |
 
 Daftar **Study & Gambar** memuat ulang dirinya otomatis saat study/gambar baru masuk:
 dashboard memantau `count_instances` dari `GET /health` tiap 15 detik, lalu memanggil
@@ -194,3 +194,5 @@ Terhadap Orthanc `10.4.0.10:8042` (read-only) dan data uji yang langsung dihapus
   diminta `modality=DX`, `/studies/{acc DX}/jpg|png|images|zip*` → `403`, `/studies/{id US}/*` → `200`,
   `/instances/{instance US}/jpg` → `200`, `/instances/{instance DX}/jpg` → `403`, `/worklists`,
   `/settings`, `/users`, `/audit`, `/expertise` → `403`; API key staf tetap `200`.
+  Dengan `perawat_aet` diisi (mis. `USGJANTUNG`), study US dari AET lain juga → `403`.
+  `perawat_station` (mis. `DESKTOP-G0OC186`) menangkap study lama yang dikirim sebelum AET diubah.

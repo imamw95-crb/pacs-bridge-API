@@ -335,7 +335,7 @@
   #settings .dev-state { font-size: 11.5px; font-weight: 600; color: var(--muted); }
   #settings .dev-state.ok { color: var(--ok); }
   #settings .dev-state.bad { color: var(--danger); }
-  #settings .devices-head { display: grid; grid-template-columns: 1.2fr 1fr .6fr 1fr .55fr; gap: 8px; margin-bottom: 6px; }
+  #settings .devices-head { display: grid; grid-template-columns: 1.2fr 1fr .6fr 1fr .55fr 1fr; gap: 8px; margin-bottom: 6px; }
   #settings .devices-head span { font-size: 11px; color: var(--muted); font-weight: 600; }
   @media (max-width: 620px) {
     #settings .device { grid-template-columns: 1fr 1fr; }
@@ -563,7 +563,7 @@
           boleh menarik MWL dan mengirim gambar (C-STORE) tanpa mengedit konfigurasi Orthanc manual.
         </div>
         <div class="devices-head">
-          <span>Nama alat</span><span>AE Title</span><span>Modality</span><span>IP / host alat</span><span>Port</span>
+          <span>Nama alat</span><span>AE Title</span><span>Modality</span><span>IP / host alat</span><span>Port</span><span>StationName</span>
         </div>
         <div class="devices" id="deviceBox"></div>
         <button type="button" class="ghost" id="btnAddDevice">＋ Tambah alat</button>
@@ -589,6 +589,18 @@
             <div class="muted" style="margin-top:4px">
               Aktif (disarankan): alat baru yang mengirim gambar tanpa didaftarkan di daftar alat
               tetap punya tab sendiri (mis. <code>MG</code>). Nonaktif: tab hanya dari daftar alat di atas.
+            </div>
+          </div>
+          <div>
+            <label for="sPerawatAet">Alat khusus peran perawat (opsional)</label>
+            <div class="row" style="gap:8px">
+              <input id="sPerawatAet" class="mono" placeholder="AET: USGJANTUNG" title="AE Title alat (metadata Orthanc RemoteAET)">
+              <input id="sPerawatStation" class="mono" placeholder="StationName: DESKTOP-G0OC186" title="StationName DICOM alat — menangkap study lama yang dikirim sebelum AET diubah">
+            </div>
+            <div class="muted" style="margin-top:4px">
+              Kosong = peran <strong>perawat</strong> melihat semua hasil USG. Isi salah satu/keduanya
+              untuk membatasi ke alat itu: dicocokkan dengan <code>RemoteAET</code> atau
+              <code>StationName</code> study (mis. USG Jantung).
             </div>
           </div>
           <div>
@@ -904,6 +916,9 @@
   let defaultCreds = false;
   let studyFilter = 'today';
   let studyModality = '';
+  let studyStation = '';
+  let perawatLabel = '';
+  let perawatModality = '';
   let pendingClearKey = false;
 let pendingClearCallback = false;
   let studyLimit = 24;
@@ -969,16 +984,47 @@ let pendingClearCallback = false;
 
   function renderModalityTabs() {
     if (currentRole === 'perawat') {
-      studyModality = 'US';
-      $('modTabs').innerHTML = `<button type="button" class="active" data-mod="US" role="tab">USG (US)</button>`;
+      const code = String(perawatModality || 'US').toUpperCase().split('/')[0] || 'US';
+      studyModality = code;
+      studyStation = '';
+      const text = perawatLabel ? perawatLabel + ' (' + code + ')' : 'USG (US)';
+      $('modTabs').innerHTML = `<button type="button" class="active" data-mod="${esc(code)}" data-station="" role="tab" title="Hasil ${esc(text)}">${esc(text)}</button>`;
       return;
     }
     const codes = modalityTabCodes();
-    if (studyModality !== '' && codes.indexOf(studyModality) === -1) studyModality = '';
-    const buttons = [`<button type="button"${studyModality === '' ? ' class="active"' : ''} data-mod="" role="tab">Semua</button>`];
+    if (studyModality !== '' && codes.indexOf(studyModality) === -1) {
+      studyModality = '';
+      studyStation = '';
+    }
+    // Alat dengan StationName: bila satu modalitas punya ≥2 alat ber-StationName,
+    // tampilkan tab per alat (mis. "USG" vs "USG Jantung"), bukan satu tab gabungan.
+    const byCode = new Map();
+    worklistDevices.forEach((device) => {
+      const station = String(device.station || '').trim();
+      if (!station) return;
+      modalityCodes(device.modality).forEach((code) => {
+        if (!byCode.has(code)) byCode.set(code, []);
+        byCode.get(code).push({ name: String(device.name || device.aet || code), station });
+      });
+    });
+    if (studyStation !== '' && !Array.from(byCode.values()).some((list) => list.some((d) => d.station === studyStation))) {
+      studyStation = '';
+    }
+
+    const buttons = [`<button type="button"${studyModality === '' && studyStation === '' ? ' class="active"' : ''} data-mod="" data-station="" role="tab">Semua</button>`];
     codes.forEach((code) => {
+      const devices = byCode.get(code) || [];
+      if (devices.length >= 2) {
+        devices.forEach((device) => {
+          const active = code === studyModality && device.station === studyStation;
+          const text = device.name + ' (' + code + ')';
+          buttons.push(`<button type="button"${active ? ' class="active"' : ''} data-mod="${esc(code)}" data-station="${esc(device.station)}" role="tab" title="Saring study dari alat ${esc(device.name)} (StationName ${esc(device.station)})">${esc(text)}</button>`);
+        });
+        return;
+      }
       const text = modalityName(code) ? modalityName(code) + ' (' + code + ')' : code;
-      buttons.push(`<button type="button"${code === studyModality ? ' class="active"' : ''} data-mod="${esc(code)}" role="tab" title="Saring study modalitas ${esc(code)}">${esc(text)}</button>`);
+      const active = code === studyModality && studyStation === '';
+      buttons.push(`<button type="button"${active ? ' class="active"' : ''} data-mod="${esc(code)}" data-station="" role="tab" title="Saring study modalitas ${esc(code)}">${esc(text)}</button>`);
     });
     $('modTabs').innerHTML = buttons.join('');
   }
@@ -1046,8 +1092,11 @@ let pendingClearCallback = false;
     try {
       const me = await api('me');
       defaultCreds = !!me.default_credentials;
+      perawatLabel = me.perawat_label || '';
+      perawatModality = me.perawat_modality || '';
       if (me.authenticated) showShell(me.user, me.role);
       else showLogin();
+      renderModalityTabs();
     } catch (e) { /* biarkan */ }
   }
 
@@ -1081,6 +1130,7 @@ let pendingClearCallback = false;
         body: JSON.stringify({ username: $('lUser').value.trim(), password: $('lPass').value })
       });
       showShell(res.user, res.role);
+      await refreshMe();
       boot();
     } catch (err) {
       $('loginErr').textContent = err.message;
@@ -1245,6 +1295,7 @@ let pendingClearCallback = false;
     // dibuka: API menerima accession, ID Orthanc, atau UID sebagai kunci.
     const key = acc || (s.ID || '');
     const modality = tags.Modality ? ` · <span class="tag">${esc(tags.Modality)}</span>` : '';
+    const stationTag = tags.StationLabel ? ` · <span class="tag" title="Alat pengirim (StationName)">${esc(tags.StationLabel)}</span>` : '';
     const img = key
       ? `<img src="${basePath}studies/${encodeURIComponent(key)}/png?width=320" alt="" decoding="async" onerror="this.parentNode.classList.add('noimg');this.remove()">`
       : '<span class="muted">tanpa gambar</span>';
@@ -1273,7 +1324,7 @@ let pendingClearCallback = false;
       <div class="meta">
         <div class="name">${esc(pat.PatientName || '(tanpa nama)')}</div>
         <div class="sub mono">${esc(pat.PatientID || '')} ${acc ? '· ' + esc(acc) : ''}</div>
-        <div class="sub">${esc(fmtDate(tags.StudyDate, tags.StudyTime))}${modality}</div>
+        <div class="sub">${esc(fmtDate(tags.StudyDate, tags.StudyTime))}${modality}${stationTag}</div>
       </div>
       <div class="actions">${full}${aiBtn}${zipJpg}${zip}</div>
     </article>`;
@@ -1320,7 +1371,9 @@ let pendingClearCallback = false;
     if (!more) studyLimit = 24;
     currentRecent = ymd;
     const mod = studyModality;
-    const modLabel = modalityLabel(mod);
+    const station = studyStation;
+    const activeTab = document.querySelector('#modTabs button.active');
+    const modLabel = mod && activeTab ? activeTab.textContent.trim() : modalityLabel(mod);
     $('studyHint').textContent = ymd === 'all'
       ? 'Menampilkan study dari semua tanggal.'
       : 'Menampilkan study tanggal ' + ymdToInput(ymd) + '.';
@@ -1332,7 +1385,8 @@ let pendingClearCallback = false;
     const scrollY = window.scrollY;
     try {
       const res = await api('studies/recent?limit=' + studyLimit + '&date=' + encodeURIComponent(ymd)
-        + (mod ? '&modality=' + encodeURIComponent(mod) : ''));
+        + (mod ? '&modality=' + encodeURIComponent(mod) : '')
+        + (station ? '&station=' + encodeURIComponent(station) : ''));
       const list = Array.isArray(res.studies) ? res.studies : [];
       const n = typeof res.count === 'number' ? res.count : list.length;
       // modalitas baru yang muncul di study langsung dapat tab sendiri
@@ -2387,6 +2441,7 @@ let pendingClearCallback = false;
     const btn = e.target.closest('button[data-mod]');
     if (!btn) return;
     studyModality = btn.dataset.mod || '';
+    studyStation = btn.dataset.station || '';
     $('modTabs').querySelectorAll('button[data-mod]').forEach((b) => b.classList.toggle('active', b === btn));
     loadRecent();
   });
@@ -2403,7 +2458,8 @@ let pendingClearCallback = false;
         aet: String(d.aet || '').trim(),
         modality: String(d.modality || fallback.modality || 'DX').trim().toUpperCase(),
         host: String(d.host || '').trim(),
-        port: Number(d.port) > 0 ? Number(d.port) : 104
+        port: Number(d.port) > 0 ? Number(d.port) : 104,
+        station: String(d.station || '').trim()
       }));
     if (out.length > 0) return out;
 
@@ -2440,6 +2496,7 @@ let pendingClearCallback = false;
       <input class="d-mod mono" placeholder="US" value="${esc(d.modality || '')}" title="Kode modality DICOM: DX, CT, US, ECG, PX, MG, …">
       <input class="d-host mono" placeholder="192.168.10.130" value="${esc(d.host || '')}" title="IP / host alat di jaringan">
       <input class="d-port mono" placeholder="104" value="${esc(d.port || 104)}" title="Port DICOM alat (umumnya 104)">
+      <input class="d-station mono" placeholder="DESKTOP-XXXX" value="${esc(d.station || '')}" title="StationName DICOM alat (0008,1010) — untuk membedakan alat bermodalitas sama, mis. USG vs USG Jantung">
       <div class="dev-actions">
         <span class="dev-state" data-state>status belum dicek</span>
         <button type="button" class="ghost" data-register title="Simpan lalu daftarkan alat ini ke Orthanc (MWL + C-STORE)">Daftarkan ke Orthanc</button>
@@ -2559,7 +2616,8 @@ let pendingClearCallback = false;
         aet: row.querySelector('.d-aet').value.trim(),
         modality: row.querySelector('.d-mod').value.trim().toUpperCase(),
         host: row.querySelector('.d-host').value.trim(),
-        port: Number(row.querySelector('.d-port').value) || 0
+        port: Number(row.querySelector('.d-port').value) || 0,
+        station: row.querySelector('.d-station').value.trim()
       }))
       .filter((d) => d.name !== '' || d.aet !== '');
   }
@@ -2583,11 +2641,14 @@ let pendingClearCallback = false;
       worklistDevices = normalizeDevices([], fallbackDevice({}, {}));
     }
     const prevModality = studyModality;
+    const prevStation = studyStation;
     renderDeviceSelect(worklistDevices);
     // alat baru boleh membawa modality baru → tab Study & Gambar ikut menyesuaikan
     renderModalityTabs();
     // tab yang hilang (alatnya dihapus) membuat filter kembali ke "Semua" → muat ulang daftar study
-    if (studyModality !== prevModality) loadRecent(currentRecent === null ? undefined : currentRecent);
+    if (studyModality !== prevModality || studyStation !== prevStation) {
+      loadRecent(currentRecent === null ? undefined : currentRecent);
+    }
   }
 
   $('btnAddDevice').addEventListener('click', () => addDeviceRow({}));
@@ -2689,6 +2750,8 @@ let pendingClearCallback = false;
       $('sModality').value = s.modality || eff.modality || '';
       $('sClientIp').value = s.client_ip || '';
       $('sFilter').value = s.study_filter || 'today';
+      $('sPerawatAet').value = s.perawat_aet || '';
+      $('sPerawatStation').value = s.perawat_station || '';
       $('sAutoTabs').checked = s.auto_modality_tabs !== false;
       renderDeviceRows(normalizeDevices(s.worklist_devices, fallbackDevice(s, eff)));
       loadModalityStatus();
@@ -3024,6 +3087,8 @@ let pendingClearCallback = false;
       modality: $('sModality').value.trim(),
       client_ip: $('sClientIp').value.trim(),
       study_filter: $('sFilter').value,
+      perawat_aet: $('sPerawatAet').value.trim(),
+      perawat_station: $('sPerawatStation').value.trim(),
       auto_modality_tabs: $('sAutoTabs').checked,
       worklist_devices: collectDevices(),
       ollama_enabled: $('sOllamaEnabled').checked,
@@ -3163,8 +3228,11 @@ let pendingClearCallback = false;
     try {
       const me = await api('me');
       defaultCreds = !!me.default_credentials;
+      perawatLabel = me.perawat_label || '';
+      perawatModality = me.perawat_modality || '';
       if (me.authenticated) {
         showShell(me.user, me.role);
+        renderModalityTabs();
         boot();
       } else {
         showLogin();

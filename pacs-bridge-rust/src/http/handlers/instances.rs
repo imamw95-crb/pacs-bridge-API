@@ -78,7 +78,7 @@ pub async fn file(
     ))
 }
 
-/// Perawat hanya boleh membuka instance dari seri USG.
+/// Perawat hanya boleh membuka instance dari seri USG (dan alat yang diizinkan).
 async fn ensure_perawat_allowed(
     context: &AuthContext,
     instance_id: &str,
@@ -87,14 +87,34 @@ async fn ensure_perawat_allowed(
         return Ok(());
     }
 
-    let modality = Bridge::from_setting_file()
-        .studies()
-        .instance_modality(instance_id)
-        .await?;
+    let studies = Bridge::from_setting_file().studies();
+    let (modality, station_name) = studies.instance_series_info(instance_id).await?;
     if modality != "US" {
         return Err(BridgeError::forbidden(
             "Peran perawat hanya dapat mengakses hasil USG.",
         ));
+    }
+
+    let (aet, station) = crate::pacs::settings::Settings::default().perawat_scope();
+    if aet.is_empty() && station.is_empty() {
+        return Ok(());
+    }
+
+    let by_station = !station.is_empty() && station_name.trim().eq_ignore_ascii_case(station.trim());
+    let by_aet = if by_station || aet.is_empty() {
+        by_station
+    } else {
+        studies
+            .instance_source_aet(instance_id)
+            .await
+            .map(|value| value.eq_ignore_ascii_case(&aet))
+            .unwrap_or(false)
+    };
+    if !by_aet {
+        let label = if station.is_empty() { aet } else { station };
+        return Err(BridgeError::forbidden(format!(
+            "Peran perawat hanya dapat mengakses hasil USG dari alat {label}."
+        )));
     }
 
     Ok(())

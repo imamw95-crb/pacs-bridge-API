@@ -10,9 +10,9 @@ use crate::pacs::auth::{self, AuthContext};
 use crate::pacs::error::BridgeError;
 use crate::pacs::respond;
 use crate::pacs::settings::Settings;
-use crate::pacs::studies::{StudyService, modality_has};
+use crate::pacs::studies::{StudyService, modality_has, station_matches};
 
-/// `GET /studies/recent` — daftar study terbaru dengan filter tanggal & modalitas.
+/// `GET /studies/recent` â€” daftar study terbaru dengan filter tanggal & modalitas.
 pub async fn recent(
     Extension(context): Extension<AuthContext>,
     request: Request,
@@ -72,11 +72,33 @@ pub async fn recent(
         Some(date_param.clone())
     };
 
+    // Tab per alat (mis. USG vs USG Jantung) memakai StationName.
+    let station_param = respond::query_value(&query, "station");
+    if station_param.chars().count() > 64 {
+        return Err(BridgeError::validation(
+            "Parameter station maksimal 64 karakter.",
+        ));
+    }
+
+    let allowed = perawat_scope(&context);
+    let allowed_aet = allowed.as_ref().map(|(aet, _)| aet.as_str());
+    let allowed_station = allowed.as_ref().map(|(_, station)| station.as_str());
     let mut studies = Bridge::from_setting_file().studies();
-    let fetch_limit = if modality.is_empty() { limit } else { 300 };
+    // Perawat dibatasi alat â†’ ambil buffer lebih besar, lalu saring per alat pengirim.
+    let fetch_limit = if modality.is_empty() && allowed.is_none() {
+        limit
+    } else {
+        300
+    };
     let fetched = studies.recent(fetch_limit, date.as_deref()).await?;
     let fetched = studies.attach_modalities(fetched, date.as_deref()).await?;
-    let filtered: Vec<Value> = StudyService::filter_by_modality(fetched, &modality)
+    // Saring modalitas & alat (murah), baru cek AET/StationName untuk study yang lolos.
+    let by_modality = StudyService::filter_by_modality(fetched, &modality);
+    let by_modality = filter_by_station_name(by_modality, &station_param);
+    let filtered = studies
+        .filter_by_station(by_modality, allowed_aet, allowed_station)
+        .await;
+    let filtered: Vec<Value> = attach_station_labels(filtered)
         .into_iter()
         .take(limit)
         .collect();
@@ -96,7 +118,12 @@ pub async fn recent(
     {
         let outside = studies.newer_than(date, 24).await?;
         let outside = studies.attach_modalities(outside, None).await?;
-        let outside: Vec<Value> = StudyService::filter_by_modality(outside, &modality)
+        let outside = StudyService::filter_by_modality(outside, &modality);
+        let outside = filter_by_station_name(outside, &station_param);
+        let outside = studies
+            .filter_by_station(outside, allowed_aet, allowed_station)
+            .await;
+        let outside: Vec<Value> = attach_station_labels(outside)
             .into_iter()
             .take(24)
             .collect();
@@ -132,27 +159,39 @@ pub async fn index(
     };
 
     let mut studies = Bridge::from_setting_file().studies();
+    let allowed = perawat_scope(&context);
+    let allowed_aet = allowed.as_ref().map(|(aet, _)| aet.as_str());
+    let allowed_station = allowed.as_ref().map(|(_, station)| station.as_str());
 
     if !accession.is_empty() {
         let found = studies.find_by_accession(&accession).await?;
         let found = studies.attach_modalities(found, None).await?;
         let found = only_allowed(&context, found);
+        let found = studies
+            .filter_by_station(found, allowed_aet, allowed_station)
+            .await;
 
-        return Ok(respond::ok(Value::Array(found)));
+        return Ok(respond::ok(Value::Array(attach_station_labels(found))));
     }
     if !patient_id.is_empty() {
         let found = studies.find_by_patient_id(&patient_id, 20).await?;
         let found = studies.attach_modalities(found, None).await?;
         let found = only_allowed(&context, found);
+        let found = studies
+            .filter_by_station(found, allowed_aet, allowed_station)
+            .await;
 
-        return Ok(respond::ok(Value::Array(found)));
+        return Ok(respond::ok(Value::Array(attach_station_labels(found))));
     }
     if !name.is_empty() {
         let found = studies.find_by_patient_name(&name, 50).await?;
         let found = studies.attach_modalities(found, None).await?;
         let found = only_allowed(&context, found);
+        let found = studies
+            .filter_by_station(found, allowed_aet, allowed_station)
+            .await;
 
-        return Ok(respond::ok(Value::Array(found)));
+        return Ok(respond::ok(Value::Array(attach_station_labels(found))));
     }
 
     Err(BridgeError::validation(
@@ -295,7 +334,7 @@ pub async fn zip_jpg(
     ))
 }
 
-/// `GET /studies/{key}/zip` — arsip DICOM dialirkan langsung dari Orthanc (bisa >100 MB).
+/// `GET /studies/{key}/zip` â€” arsip DICOM dialirkan langsung dari Orthanc (bisa >100 MB).
 pub async fn zip(
     Extension(context): Extension<AuthContext>,
     Params(key): Params<String>,
@@ -375,6 +414,53 @@ pub fn today_ymd() -> String {
     format!("{year:04}{month:02}{day:02}")
 }
 
+/// Saring study menurut StationName alat (tab per alat, mis. USG vs USG Jantung).
+fn filter_by_station_name(studies: Vec<Value>, station: &str) -> Vec<Value> {
+    if station.trim().is_empty() {
+        return studies;
+    }
+
+    studies
+        .into_iter()
+        .filter(|study| station_matches(study, station))
+        .collect()
+}
+
+/// Tambahkan label alat (nama di Pengaturan) berdasarkan `StationName` study,
+/// supaya dua alat bermodalitas sama (USG vs USG Jantung) bisa dibedakan.
+fn attach_station_labels(studies: Vec<Value>) -> Vec<Value> {
+    let devices = Settings::default().devices();
+    if devices.is_empty() {
+        return studies;
+    }
+
+    studies
+        .into_iter()
+        .map(|mut study| {
+            let station = study
+                .get("MainDicomTags")
+                .and_then(|tags| tags.get("StationName"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            if !station.is_empty()
+                && let Some(device) = devices
+                    .iter()
+                    .find(|device| {
+                        !device.station.is_empty() && device.station.eq_ignore_ascii_case(&station)
+                    })
+                && let Some(tags) = study
+                    .get_mut("MainDicomTags")
+                    .and_then(Value::as_object_mut)
+            {
+                tags.insert("StationLabel".to_owned(), Value::String(device.name.clone()));
+            }
+            study
+        })
+        .collect()
+}
+
 /// Perawat hanya boleh melihat study dengan modalitas US; staf/API key tidak dibatasi.
 fn only_allowed(context: &AuthContext, studies: Vec<Value>) -> Vec<Value> {
     if context.is_perawat() {
@@ -384,6 +470,20 @@ fn only_allowed(context: &AuthContext, studies: Vec<Value>) -> Vec<Value> {
             .collect()
     } else {
         studies
+    }
+}
+
+/// Batas alat untuk peran perawat `(AET, StationName)`; `None` = semua hasil USG.
+fn perawat_scope(context: &AuthContext) -> Option<(String, String)> {
+    if !context.is_perawat() {
+        return None;
+    }
+    let (aet, station) = Settings::default().perawat_scope();
+
+    if aet.is_empty() && station.is_empty() {
+        None
+    } else {
+        Some((aet, station))
     }
 }
 
@@ -405,6 +505,26 @@ async fn ensure_study_value_allowed(
         return Err(BridgeError::forbidden(
             "Peran perawat hanya dapat mengakses hasil USG.",
         ));
+    }
+
+    if let Some((aet, station)) = perawat_scope(context) {
+        let item = enriched.first().cloned().unwrap_or_else(|| study.clone());
+        let by_station = station_matches(&item, &station);
+        let by_aet = if by_station || aet.is_empty() {
+            by_station
+        } else {
+            studies
+                .source_aet(&item)
+                .await
+                .map(|value| value.eq_ignore_ascii_case(&aet))
+                .unwrap_or(false)
+        };
+        if !by_aet {
+            let label = if station.is_empty() { aet } else { station };
+            return Err(BridgeError::forbidden(format!(
+                "Peran perawat hanya dapat mengakses hasil USG dari alat {label}."
+            )));
+        }
     }
 
     Ok(())

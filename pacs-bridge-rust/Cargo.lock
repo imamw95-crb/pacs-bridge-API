@@ -2446,6 +2446,7 @@ dependencies = [
  "bcrypt 0.16.0",
  "crc32fast",
  "fs2",
+ "futures-util",
  "hmac 0.12.1",
  "image",
  "jpeg-encoder",

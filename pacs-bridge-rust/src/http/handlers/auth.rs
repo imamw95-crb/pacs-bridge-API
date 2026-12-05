@@ -66,6 +66,29 @@ pub async fn me(Extension(context): Extension<AuthContext>) -> Response {
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
 
+    // Label alat untuk tab Study & Gambar peran perawat (mis. "USG Jantung"):
+    // dicari dari daftar alat berdasarkan StationName/AET pembatasnya.
+    let mut scope_label = String::new();
+    let mut scope_modality = String::new();
+    if context.is_perawat() {
+        let (aet, station) = settings.perawat_scope();
+        let devices = settings.devices();
+        let device = devices
+            .iter()
+            .find(|device| {
+                !station.is_empty() && device.station.eq_ignore_ascii_case(&station)
+            })
+            .or_else(|| {
+                devices
+                    .iter()
+                    .find(|device| !aet.is_empty() && device.aet.eq_ignore_ascii_case(&aet))
+            });
+        if let Some(device) = device {
+            scope_label = device.name.clone();
+            scope_modality = device.modality.clone();
+        }
+    }
+
     respond::ok(json!({
         "authenticated": context.authenticated(),
         "via": context.via(),
@@ -79,5 +102,7 @@ pub async fn me(Extension(context): Extension<AuthContext>) -> Response {
         },
         "is_admin": context.is_admin,
         "default_credentials": !has_password,
+        "perawat_label": scope_label,
+        "perawat_modality": scope_modality,
     }))
 }

@@ -25,6 +25,7 @@ pub struct Device {
     pub modality: String,
     pub host: String,
     pub port: u16,
+    pub station: String,
 }
 
 impl Device {
@@ -35,6 +36,7 @@ impl Device {
             "modality": self.modality,
             "host": self.host,
             "port": self.port,
+            "station": self.station,
         })
     }
 }
@@ -100,6 +102,31 @@ impl Settings {
         }
 
         data
+    }
+
+    /// AET stasiun yang boleh dilihat peran `perawat` (kosong = semua hasil USG).
+    /// Dicocokkan dengan metadata Orthanc `RemoteAET` (AET pengirim C-STORE).
+    pub fn perawat_aet(&self) -> String {
+        self.all()
+            .get("perawat_aet")
+            .and_then(|value| value.as_str())
+            .map(|value| value.trim().to_uppercase())
+            .unwrap_or_default()
+    }
+
+    /// (AET, StationName) pembatas peran perawat; keduanya kosong = tidak dibatasi.
+    pub fn perawat_scope(&self) -> (String, String) {
+        (self.perawat_aet(), self.perawat_station())
+    }
+
+    /// StationName DICOM alat khusus peran `perawat` (kosong = tidak dibatasi).
+    /// Menangkap study lama yang dikirim sebelum AET alat diubah.
+    pub fn perawat_station(&self) -> String {
+        self.all()
+            .get("perawat_station")
+            .and_then(|value| value.as_str())
+            .map(|value| value.trim().to_uppercase())
+            .unwrap_or_default()
     }
 
     pub fn has_any_password(&self) -> bool {
@@ -478,6 +505,32 @@ impl Settings {
             clean.insert("study_filter".to_owned(), Value::String(value));
         }
 
+        // Kosong = peran perawat melihat semua hasil USG (perilaku lama).
+        if let Some(value) = text_of("perawat_aet") {
+            if !value.is_empty() && !is_aet_like(&value) {
+                return Err(BridgeError::validation(
+                    "perawat_aet harus AE Title (1-16 huruf/angka/_/-) atau kosong",
+                ));
+            }
+            clean.insert(
+                "perawat_aet".to_owned(),
+                Value::String(value.to_uppercase()),
+            );
+        }
+
+        // StationName alat (0008,1010) untuk menangkap study lama sebelum AET diubah.
+        if let Some(value) = text_of("perawat_station") {
+            if value.chars().count() > 64 {
+                return Err(BridgeError::validation(
+                    "perawat_station maksimal 64 karakter",
+                ));
+            }
+            clean.insert(
+                "perawat_station".to_owned(),
+                Value::String(value.to_uppercase()),
+            );
+        }
+
         if let Some(value) = input.get("auto_modality_tabs") {
             clean.insert(
                 "auto_modality_tabs".to_owned(),
@@ -566,6 +619,14 @@ impl Settings {
                 .trim()
                 .to_owned();
             let port = object.get("port").and_then(as_i64).unwrap_or(0);
+            // StationName DICOM alat (0008,1010) — dipakai untuk membedakan dua alat
+            // bermodalitas sama, mis. USG (DESKTOP-I6P3F1V) vs USG Jantung (DESKTOP-G0OC186).
+            let station = object
+                .get("station")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_owned();
 
             if name.is_empty() && aet.is_empty() {
                 continue;
@@ -597,6 +658,7 @@ impl Settings {
                 "modality": if modality.is_empty() { "DX".to_owned() } else { modality },
                 "host": host,
                 "port": if port > 0 { port } else { 104 },
+                "station": station,
             }));
         }
 
@@ -622,6 +684,11 @@ impl Settings {
                     modality: object.get("modality")?.as_str()?.to_owned(),
                     host: object.get("host")?.as_str()?.to_owned(),
                     port: object.get("port")?.as_u64().unwrap_or(104) as u16,
+                    station: object
+                        .get("station")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
                 })
             })
             .collect()
