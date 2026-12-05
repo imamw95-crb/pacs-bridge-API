@@ -374,6 +374,7 @@ impl StudyService {
         instance_id: &str,
         width: Option<u32>,
         height: Option<u32>,
+        window: Option<(f64, f64)>,
     ) -> Result<Vec<u8>, BridgeError> {
         let path = format!("/instances/{}/rendered", encode(instance_id));
         let mut query: Vec<(&str, String)> = Vec::new();
@@ -382,6 +383,12 @@ impl StudyService {
         }
         if let Some(height) = height {
             query.push(("height", height.to_string()));
+        }
+        // Window/level asli dari pixel data (bukan filter CSS) dipakai viewer
+        // supaya interaksi mirip RadiAnt tanpa menarik file DICOM ke browser.
+        if let Some((center, window_width)) = window.filter(|(_, width)| *width > 0.0) {
+            query.push(("window-center", center.to_string()));
+            query.push(("window-width", window_width.to_string()));
         }
 
         self.client
@@ -617,7 +624,7 @@ impl StudyService {
         }
 
         let image = RenderedImage {
-            content: self.render_png(&reference.instance_id, width, None).await?,
+            content: self.render_png(&reference.instance_id, width, None, None).await?,
             mime: MIME_PNG.to_owned(),
             filename: format!("{file_base}.png"),
             study_id,
@@ -682,29 +689,116 @@ impl StudyService {
                 .and_then(|tags| tags.get("SeriesNumber"))
                 .and_then(scalar_str)
                 .unwrap_or_else(|| "1".to_owned());
+            let description = series
+                .get("MainDicomTags")
+                .and_then(|tags| tags.get("SeriesDescription"))
+                .map(|value| text_of(Some(value)))
+                .unwrap_or_default();
+            let instance_ids = array_of_strings(series.get("Instances"));
+            let viewer = self.series_viewer_info(instance_ids.first()).await;
 
-            for (index, instance_id) in array_of_strings(series.get("Instances")).iter().enumerate()
-            {
-                let instance = self
-                    .client
-                    .instance(instance_id)
-                    .await
-                    .map_err(BridgeError::from)?;
-                let instance_no = instance
-                    .get("MainDicomTags")
-                    .and_then(|tags| tags.get("InstanceNumber"))
-                    .and_then(scalar_str)
-                    .unwrap_or_else(|| (index + 1).to_string());
-
+            for (instance_id, instance_no) in self.series_instances(&series).await {
                 out.push(serde_json::json!({
                     "instance_id": instance_id,
+                    "series_id": series_id,
                     "series_number": series_no,
+                    "series_description": description,
                     "instance_number": instance_no,
+                    // Metadata viewer: W/L awal sesuai DICOM + ukuran mm.
+                    "window_center": viewer.0,
+                    "window_width": viewer.1,
+                    "pixel_spacing": viewer.2,
                 }));
             }
         }
 
         Ok(out)
+    }
+
+    /// Instance satu seri + InstanceNumber. Memakai `/tools/find` + `Expand`
+    /// (satu request per seri — CT 320 slice turun dari ~13 s menjadi <1 s);
+    /// fallback ke satu request per instance bila Orthanc menolak `Expand`.
+    async fn series_instances(&self, series: &Value) -> Vec<(String, String)> {
+        let ids = array_of_strings(series.get("Instances"));
+        let uid = series
+            .get("MainDicomTags")
+            .and_then(|tags| tags.get("SeriesInstanceUID"))
+            .map(|value| text_of(Some(value)))
+            .unwrap_or_default();
+
+        if !uid.is_empty() {
+            let query = serde_json::json!({
+                "Level": "Instance",
+                "Query": { "SeriesInstanceUID": uid },
+                "Expand": true,
+                "Limit": 10000,
+            });
+            if let Ok(Value::Array(rows)) =
+                self.client.json("POST", "/tools/find", Some(query)).await
+            {
+                let mut out: Vec<(String, String)> = rows
+                    .iter()
+                    .filter_map(|row| {
+                        let id = text_of(row.get("ID"));
+                        if id.is_empty() {
+                            return None;
+                        }
+                        let number = row
+                            .get("MainDicomTags")
+                            .and_then(|tags| tags.get("InstanceNumber"))
+                            .map(|value| text_of(Some(value)))
+                            .unwrap_or_default();
+                        Some((id, number))
+                    })
+                    .collect();
+                if !out.is_empty() {
+                    out.sort_by_key(|(_, number)| number.parse::<i64>().unwrap_or(i64::MAX));
+                    return out;
+                }
+            }
+        }
+
+        let mut out = Vec::new();
+        for (index, instance_id) in ids.iter().enumerate() {
+            let number = match self.client.instance(instance_id).await {
+                Ok(instance) => instance
+                    .get("MainDicomTags")
+                    .and_then(|tags| tags.get("InstanceNumber"))
+                    .map(|value| text_of(Some(value)))
+                    .unwrap_or_default(),
+                Err(_) => String::new(),
+            };
+            out.push((
+                instance_id.clone(),
+                if number.is_empty() {
+                    (index + 1).to_string()
+                } else {
+                    number
+                },
+            ));
+        }
+
+        out
+    }
+
+    /// Window/level + pixel spacing dari instance pertama satu seri (metadata viewer).
+    async fn series_viewer_info(
+        &self,
+        instance_id: Option<&String>,
+    ) -> (Option<f64>, Option<f64>, Option<[f64; 2]>) {
+        let Some(instance_id) = instance_id else {
+            return (None, None, None);
+        };
+        let path = format!("/instances/{}/tags?simplify", encode(instance_id));
+        let Ok(tags) = self.client.json("GET", &path, None).await else {
+            return (None, None, None);
+        };
+
+        (
+            tags.get("WindowCenter").and_then(first_number),
+            tags.get("WindowWidth").and_then(first_number),
+            tags.get("PixelSpacing").and_then(first_pair),
+        )
     }
 
     /// Render satu instance menjadi JPEG (fallback PNG native bila DICOMweb menolak).
@@ -732,7 +826,22 @@ impl StudyService {
         }
 
         Ok(RenderedImage {
-            content: self.render_png(instance_id, None, None).await?,
+            content: self.render_png(instance_id, None, None, None).await?,
+            mime: MIME_PNG.to_owned(),
+            filename: format!("{instance_id}.png"),
+            study_id: String::new(),
+        })
+    }
+
+    /// Render satu instance menjadi PNG dengan window/level opsional (viewer).
+    pub async fn png_by_instance(
+        &self,
+        instance_id: &str,
+        width: Option<u32>,
+        window: Option<(f64, f64)>,
+    ) -> Result<RenderedImage, BridgeError> {
+        Ok(RenderedImage {
+            content: self.render_png(instance_id, width, None, window).await?,
             mime: MIME_PNG.to_owned(),
             filename: format!("{instance_id}.png"),
             study_id: String::new(),
@@ -864,7 +973,7 @@ impl StudyService {
                 {
                     Ok(content) => (content, "jpg".to_owned()),
                     Err(BridgeError { status: 404, .. }) => (
-                        self.render_png(&instance_id, None, None).await?,
+                        self.render_png(&instance_id, None, None, None).await?,
                         "png".to_owned(),
                     ),
                     Err(error) => return Err(error),
@@ -1211,6 +1320,37 @@ fn scalar_str(value: &Value) -> Option<String> {
     }
 }
 
+/// Angka pertama dari tag DICOM (string `"50"`, `"50\\100"`, angka, atau array).
+fn first_number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text
+            .split('\\')
+            .next()
+            .and_then(|part| part.trim().parse::<f64>().ok()),
+        Value::Array(items) => items.first().and_then(first_number),
+        _ => None,
+    }
+}
+
+/// Dua angka pertama (mis. `PixelSpacing` = `0.5\\0.5`).
+fn first_pair(value: &Value) -> Option<[f64; 2]> {
+    let parts: Vec<f64> = match value {
+        Value::String(text) => text
+            .split('\\')
+            .filter_map(|part| part.trim().parse::<f64>().ok())
+            .collect(),
+        Value::Array(items) => items.iter().filter_map(first_number).collect(),
+        _ => Vec::new(),
+    };
+
+    match parts.as_slice() {
+        [first, second, ..] => Some([*first, *second]),
+        [only] => Some([*only, *only]),
+        [] => None,
+    }
+}
+
 fn array_of_strings(value: Option<&Value>) -> Vec<String> {
     match value {
         Some(Value::Array(items)) => items
@@ -1222,5 +1362,28 @@ fn array_of_strings(value: Option<&Value>) -> Vec<String> {
             })
             .collect(),
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{first_number, first_pair};
+    use serde_json::json;
+
+    #[test]
+    fn window_tags_accept_string_and_number() {
+        assert_eq!(first_number(&json!("50")), Some(50.0));
+        assert_eq!(first_number(&json!("50\\100")), Some(50.0));
+        assert_eq!(first_number(&json!(40)), Some(40.0));
+        assert_eq!(first_number(&json!([-600, 40])), Some(-600.0));
+        assert_eq!(first_number(&json!("abc")), None);
+    }
+
+    #[test]
+    fn pixel_spacing_reads_two_components() {
+        assert_eq!(first_pair(&json!("0.5\\0.7")), Some([0.5, 0.7]));
+        assert_eq!(first_pair(&json!([0.5, 0.7])), Some([0.5, 0.7]));
+        assert_eq!(first_pair(&json!("0.5")), Some([0.5, 0.5]));
+        assert_eq!(first_pair(&json!("")), None);
     }
 }

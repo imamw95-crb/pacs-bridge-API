@@ -69,6 +69,7 @@ Alat terdaftar (`DicomModalities` + `worklist_devices`):
 |---|---|---|---|
 | Rontgen | `LEAD_CLIENT` | `DX` | `192.168.10.110` |
 | USG GE Versana | `VersanaB-000000` | `US` | `192.168.10.130` |
+| USG Jantung (GE Versana) | `USGJANTUNG` | `US` | `172.16.200.146` |
 | EKG Philips | `LEAD_PHILIP` | `ECG` | `172.16.200.137` |
 | CT Siemens | `CT140643` | `CT` | `192.168.10.19:104` |
 | Panoramic Meyer | (C-STORE saja) | `PX` | — |
@@ -107,7 +108,7 @@ Override env: `PACS_SERVER_IP`, `PACS_HTTP_PORT`, `PACS_DICOM_PORT`, `PACS_CALLE
 - Render: `/instances/{id}/rendered?width=` (PNG) atau DICOMweb `.../rendered?quality=` (JPEG). `width` di DICOMweb **diabaikan**.
 - Daftar study terbaru: kirim **`OrderBy`** di `POST /tools/find`; jangan `Limit` lalu urutkan di PHP (data terbaru bisa hilang).
 - Nama file di ZIP JPG harus unik (`StudyService::uniqueFileName()`).
-- Thumbnail & "Lihat gambar" memakai **satu** instance (`StudyService::firstInstance()`); untuk `US` dipilih instance **berwarna** (Color/Power Doppler, `SamplesPerPixel` ≥ 3 via QIDO `includefield=00280002,00280004`) lebih dulu supaya tidak selalu tampil B-mode — jangan "diperbaiki" jadi instance pertama lagi.
+- Thumbnail memakai **satu** instance (`StudyService::firstInstance()`); untuk `US` dipilih instance **berwarna** (Color/Power Doppler, `SamplesPerPixel` ≥ 3 via QIDO `includefield=00280002,00280004`) lebih dulu supaya tidak selalu tampil B-mode — jangan "diperbaiki" jadi instance pertama lagi. Sejak 5 Des 2026 tombol **Lihat gambar** membuka **viewer stack per seri** (bukan satu instance): `GET /studies/{key}/images` → tiap slice `GET /instances/{id}/png?width=&center=&window=` (W/L memakai `window-center/window-width` Orthanc), W/L/zoom/pan/slice/cine/ukur/sudut/ROI di `public/dashboard.html`
 - Watermark: `src/WatermarkService.php` (GD + FreeType, orange). **Dilewati** untuk `US`/`ECG`; `PX` & `CT` tetap di-watermark.
 - Modality study diambil dari seri (`StudyService::attachModalities()`), bukan `MainDicomTags` study.
 - Study bisa **tanpa AccessionNumber** → `findOneByKey()` (acc → ID Orthanc → UID → No. RM/PatientID, No. RM = study terbaru pasien); dashboard memakai ID Orthanc.

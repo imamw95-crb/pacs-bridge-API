@@ -170,7 +170,7 @@ impl OllamaExpertise {
         };
 
         let png = studies
-            .render_png(&reference.instance_id, Some(IMAGE_WIDTH), None)
+            .render_png(&reference.instance_id, Some(IMAGE_WIDTH), None, None)
             .await?;
         if png.is_empty() {
             return Err(crate::pacs::error::BridgeError::validation(format!(

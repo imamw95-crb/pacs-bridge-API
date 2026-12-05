@@ -42,6 +42,7 @@ pub fn routes(route: &mut Router) {
     route.get("/ollama/status", expertise::ollama_status);
 
     route.get("/instances/{id}/jpg", instances::jpg);
+    route.get("/instances/{id}/png", instances::png);
     route.get("/instances/{id}/file", instances::file);
 
     route.get("/settings", settings::show);

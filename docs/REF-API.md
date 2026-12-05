@@ -88,6 +88,7 @@ if ($img !== null) {
 | POST | `/studies/{acc}/expertise` | buat draf expertise AI (model vision Ollama; body opsional `{"model":"qwen3.5:9b"}`; `503` bila `ollama_enabled=false`) |
 | GET | `/ollama/status` | status server Ollama: `reachable`, `version`, `vision_models`, `model_ready` |
 | GET | `/instances/{id}/jpg?quality=90` | render 1 instance sebagai JPEG |
+| GET | `/instances/{id}/png?width=&center=&window=` | render 1 instance sebagai PNG; `center`/`window` = window/level DICOM untuk viewer (tanpa keduanya = window otomatis Orthanc) |
 | GET | `/instances/{id}/file` | 1 file DICOM |
 
 Catatan: pada semua endpoint study, `{acc}` boleh berisi **AccessionNumber**, **ID Orthanc**

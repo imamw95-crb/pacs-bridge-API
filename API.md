@@ -110,6 +110,7 @@ jadi panggilan `fetch`/XHR dari browser tidak terblokir CORS.
 | `POST /studies/{acc}/expertise` | ✅ | panggil model vision Ollama |
 | `GET /ollama/status` | ✅ | status server AI |
 | `GET /instances/{id}/jpg` | ✅ | |
+| `GET /instances/{id}/png` | ✅ | PNG + `center`/`window` untuk viewer |
 | `GET /instances/{id}/file` | ✅ | file DICOM |
 | `GET /settings` | ✅ | **tanpa** field `api_key` / `has_api_key` (hanya manager yang melihat) |
 | `GET /settings/api-key` | ❌ `403` | key utuh → sesi **manager** saja |
@@ -664,14 +665,25 @@ Daftar gambar (instance) study, urut sesuai seri Orthanc:
 
 ```json
 [
-  {"instance_id": "caee3762-…", "series_number": "1", "instance_number": "1"}
+  {"instance_id": "caee3762-…", "series_id": "…", "series_number": "1",
+   "series_description": "AXIAL", "instance_number": "1",
+   "window_center": 40, "window_width": 400, "pixel_spacing": [0.7, 0.7]}
 ]
 ```
+
+`window_center`/`window_width`/`pixel_spacing` = metadata instance pertama seri (dipakai
+viewer untuk W/L awal dan ukuran mm); `null` bila tag DICOM tidak ada.
 
 #### `GET /instances/{id}/jpg?quality=90`
 
 `Content-Type: image/jpeg` untuk 1 instance (fallback `image/png` bila renderer
 DICOMweb menolak karena SOPInstanceUID ambigu).
+
+#### `GET /instances/{id}/png?width=1024&center=40&window=400`
+
+`Content-Type: image/png` untuk 1 instance. `center` + `window` mengaktifkan
+**window/level** asli (diteruskan ke Orthanc `window-center`/`window-width`);
+tanpa keduanya = window otomatis. Dipakai viewer study di dashboard (satu request per slice).
 
 #### `GET /instances/{id}/file`
 

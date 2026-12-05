@@ -29,6 +29,36 @@ pub async fn jpg(
     Ok(respond::binary(image.content, &image.mime, &image.filename))
 }
 
+/// `GET /instances/{id}/png` — PNG satu instance, dengan window/level opsional
+/// (`center`, `window`) untuk viewer interaktif.
+pub async fn png(
+    Extension(context): Extension<AuthContext>,
+    Params(id): Params<String>,
+    request: Request,
+) -> Result<Response, BridgeError> {
+    auth::require(&context)?;
+    ensure_perawat_allowed(&context, &id).await?;
+    let query = respond::query_map(&request);
+    let width = respond::query_value(&query, "width")
+        .parse::<u32>()
+        .ok()
+        .map(|value| value.clamp(64, 4096));
+    let window = match (
+        respond::query_value(&query, "center").parse::<f64>().ok(),
+        respond::query_value(&query, "window").parse::<f64>().ok(),
+    ) {
+        (Some(center), Some(window_width)) => Some((center, window_width)),
+        _ => None,
+    };
+
+    let image = Bridge::from_setting_file()
+        .studies()
+        .png_by_instance(&id, width, window)
+        .await?;
+
+    Ok(respond::binary(image.content, &image.mime, &image.filename))
+}
+
 /// `GET /instances/{id}/file` — file DICOM asli.
 pub async fn file(
     Extension(context): Extension<AuthContext>,

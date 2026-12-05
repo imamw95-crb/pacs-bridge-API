@@ -33,7 +33,7 @@
 - **panel Alat Worklist** di Pengaturan: daftar alat (Nama, AE Title, Modality, **IP/host alat**, **Port**)
   dengan tombol **＋ Tambah alat** / **Hapus**, disimpan sebagai `worklist_devices` di `data/settings.json`
   (server 10.4.0.10 saat ini: `LEAD_CLIENT · DX`, `USG · VersanaB-000000 · US`,
-  `EKG · LEAD_PHILIP · ECG`, dan `CT Scan · CT140643 · CT`),
+  `USG Jantung · USGJANTUNG · US`, `EKG · LEAD_PHILIP · ECG`, dan `CT Scan · CT140643 · CT`),
   AE Title disimpan **apa adanya** (huruf besar/kecil berpengaruh pada MWL).
   Tiap baris alat punya status **(Belum) Terdaftar di Orthanc** (`GET /modalities`) plus tombol
   **Daftarkan ke Orthanc** dan **Tes C-ECHO** — jadi menambah alat baru (mis. **USG G2**) cukup:
@@ -59,18 +59,17 @@
   "⚠ N study bertanggal di luar filter ini" + kartu study tersebut tetap ditampilkan di bawah
   (kunci gambar/ZIP memakai ID Orthanc bila study tanpa accession),
 - pencarian study by accession / No. RM / **nama pasien** (parsial, mis. `adi watik`), grid thumbnail (PNG 320px), tombol **Lihat**
-  (viewer memakai gambar **ber-watermark dari server**: kiri `NAMA, SEX, DD/MM/YYYY` /
-  `Pemeriksaan, DD/MM/YYYY` / `No. RM`, kanan `InstitutionName` + `ReferringPhysicianName`,
-  tanpa nomor accession — **kecuali modalitas US/USG & ECG/EKG yang tampil tanpa watermark**;
-  untuk **US/USG** yang dipilih adalah instance **berwarna** (Color/Power Doppler, `SamplesPerPixel` ≥ 3)
-  pertama bila ada, jadi thumbnail/"Lihat gambar" tidak selalu menampilkan B-mode),
-  plus **Unduh JPG** (`jpg?watermark=1`), **Unduh ZIP (JPG)** (`/studies/{acc}/zip-jpg`),
-  dan **ZIP DICOM**); pratinjau **hampir penuh layar** (`width: min(1680px,98vw)`, `height: min(94vh,1080px)`,
-  header & caption tipis supaya area gambar maksimal) dan bisa **di-zoom**: scroll/pinch atau tombol −/+/Fit
-  (100%–800%), geser untuk pan saat diperbesar, dobel klik & tombol `0` = fit, tombol **Full** / `F` =
-  layar penuh, `Esc` menutup (sekaligus keluar dari fullscreen), label persen di kiri bawah,
-  **Viewer** (Stone WebViewer), **ZIP (JPG)** lalu **ZIP (DICOM)**
-  (tombol ZIP (JPG) selalu tampil di samping ZIP (DICOM) pada kartu study),
+  → **viewer study bergaya RadiAnt DICOM Viewer** (stack **semua slice per seri**, bukan satu gambar):
+  `GET /studies/{key}/images` → tiap slice dirender `GET /instances/{id}/png?width=&center=&window=`,
+  panel **seri** (thumbnail) bila study punya >1 seri, **scroll = pindah slice**, **Ctrl+scroll/tombol = zoom**,
+  **kiri tarik = Window/Level** (dikirim ke Orthanc `window-center/window-width` — nilai W/L asli, bukan filter CSS;
+  bila tag DICOM tak punya Window Center → fallback kecerahan/kontras canvas), **kanan tarik = zoom**,
+  **tengah/Shift tarik = pan**, **dobel klik = fit/200%**, slider + **Cine** (fps), alat **Ukur** (mm bila `PixelSpacing`
+  ada, kalau tidak px), **Sudut** (2 sinar), **ROI elips** (rata-rata/min/maks), **Invert**, **Reset**, **Preset**
+  window untuk CT/DX/CR/MR, overlay identitas pasien (nama/RM/accession) di sudut gambar, `F` = layar penuh,
+  `Esc` menutup (sekaligus keluar dari fullscreen),
+  tombol kartu tetap: **Unduh JPG** (`jpg?watermark=1`), **Unduh ZIP (JPG)** (`/studies/{acc}/zip-jpg`),
+  dan **ZIP DICOM** (unduhan tetap ber-watermark; yang tampil di viewer = render bersih + overlay identitas),
 - **modal Pengaturan** (hanya manager): server IP, port REST/DICOM, timeout, AE Title, modality, client IP,
   filter default, **daftar alat worklist** (`worklist_devices`), API key (dengan tombol
   **Generate**), dan panel **Pengguna** (tambah user, ubah peran, reset password, hapus),

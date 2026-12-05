@@ -205,7 +205,7 @@
   #modal, #settings, #account, #ai { position: fixed; inset: 0; display: none; place-items: center; background: rgba(15, 23, 42, .45); z-index: 90; padding: 16px; }
   #modal.open, #settings.open, #account.open, #ai.open { display: grid; }
   #modal .viewer {
-    width: min(1680px, 98vw); height: min(94vh, 1080px); display: flex; flex-direction: column;
+    width: min(1680px, 98%); height: min(94vh, 1080px); display: flex; flex-direction: column;
     background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
     box-shadow: 0 18px 40px rgba(16, 24, 40, .25);
   }
@@ -219,27 +219,64 @@
   }
   #modal .vh a:hover { text-decoration: none; background: #fff; border-color: var(--accent); color: var(--accent); }
   #modal .vb {
-    position: relative; flex: 1 1 auto; min-height: 240px; background: #0f172a;
-    overflow: hidden; touch-action: none;
+    position: relative; flex: 1 1 auto; min-height: 300px; background: #070b14;
+    display: flex; flex-direction: column; overflow: hidden;
   }
-  #modal .vb.zoomed { cursor: grab; }
-  #modal .vb.panning { cursor: grabbing; }
-  #modal img { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: block; user-select: none; -webkit-user-drag: none; }
-  #modal .vload { position: absolute; inset: 0; display: grid; place-items: center; gap: 8px; color: #e2e8f0; font-size: 12.5px; background: rgba(15, 23, 42, .55); }
-  #modal .vzoom {
-    position: absolute; left: 12px; bottom: 12px; display: none; align-items: center; gap: 6px;
-    padding: 5px 7px; border-radius: 8px; background: rgba(15, 23, 42, .74);
-    border: 1px solid rgba(226, 232, 240, .22); color: #e2e8f0; font-size: 12px; z-index: 3;
+  #modal .vtools {
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    padding: 6px 8px; background: #0f1a2e; border-bottom: 1px solid #1e2c46;
   }
-  #modal .vb.ready .vzoom { display: flex; }
-  #modal .vzoom button {
-    height: 24px; width: 26px; padding: 0; border-radius: 6px; line-height: 1; font-size: 13px;
-    border: 1px solid rgba(226, 232, 240, .28); background: rgba(255, 255, 255, .08); color: #e2e8f0;
+  #modal .vtools .sep, #modal .vfoot .sep { width: 1px; height: 18px; background: #24344f; margin: 0 4px; flex: 0 0 auto; }
+  #modal .vtools button, #modal .vtools select,
+  #modal .vfoot button, #modal .vfoot input {
+    font-size: 12px; padding: 5px 9px; border-radius: 6px; border: 1px solid #2b3d5c;
+    background: #16233a; color: #dbe4f0; cursor: pointer; white-space: nowrap;
   }
-  #modal .vzoom button:hover { background: rgba(255, 255, 255, .18); }
-  #modal .vzoom #zoomLabel { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
-  #modal .vzoom #btnZoomFit { width: auto; padding: 0 8px; font-size: 11.5px; }
-  #modal .vzoom #zoomHint { color: #9fb0c7; font-size: 11px; padding-right: 2px; }
+  #modal .vtools button:hover, #modal .vfoot button:hover { background: #1e304d; }
+  #modal .vtools button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #modal .vtools label { color: #93a4bd; font-size: 11.5px; display: flex; align-items: center; gap: 5px; }
+  #modal .vtools #vZoomLabel { color: #93a4bd; min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+  #modal .vmain { position: relative; flex: 1 1 auto; display: flex; min-height: 0; }
+  #modal .vseries {
+    width: 106px; flex: 0 0 106px; overflow-y: auto; overflow-x: hidden; display: none;
+    background: #0a1322; border-right: 1px solid #1e2c46; padding: 6px;
+    flex-direction: column; gap: 6px;
+  }
+  #modal .vseries.multi { display: flex; }
+  #modal .vseries button {
+    padding: 0; border: 1px solid #22304a; border-radius: 6px; background: #111d31;
+    color: #b9c7db; font-size: 11px; text-align: center; cursor: pointer; overflow: hidden;
+  }
+  #modal .vseries button.on { border-color: var(--accent); color: #fff; }
+  #modal .vseries img { width: 100%; height: 74px; object-fit: contain; display: block; background: #05080f; }
+  #modal .vseries span { display: block; padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #modal .vstage {
+    position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden;
+    touch-action: none; cursor: crosshair; background: #05080f;
+  }
+  #modal .vstage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; }
+  #modal .vhud {
+    position: absolute; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #dbe4f0; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, .85);
+    pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere;
+    width: max-content; max-width: calc(100% - 20px);
+  }
+  #modal .vhud-tl { left: 10px; top: 8px; }
+  #modal .vhud-tr { right: 10px; top: 8px; text-align: right; }
+  #modal .vhud-bl { left: 10px; bottom: 8px; }
+  #modal .vhud-br { right: 10px; bottom: 8px; text-align: right; }
+  #modal .vload {
+    position: absolute; inset: 0; display: grid; place-items: center; gap: 8px;
+    color: #e2e8f0; font-size: 12.5px; background: rgba(7, 11, 20, .72); padding: 20px; text-align: center;
+  }
+  #modal .vfoot {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    background: #0f1a2e; border-top: 1px solid #1e2c46; color: #b9c7db; font-size: 12px;
+  }
+  #modal .vfoot input[type=range] { flex: 1 1 auto; min-width: 80px; padding: 0; accent-color: var(--accent); border: 0; background: transparent; }
+  #modal .vfoot input[type=number] { width: 46px; padding: 2px 4px; cursor: text; }
+  #modal .vfoot label { display: flex; align-items: center; gap: 5px; color: #93a4bd; font-size: 11.5px; }
+  #modal .vfoot #vSliceLabel { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
   #modal .cap {
     padding: 6px 12px; font-size: 11.5px; color: var(--muted); border-top: 1px solid var(--line);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fff;
@@ -686,6 +723,7 @@
               <tr><td>POST</td><td class="path">/studies/{acc}/expertise</td><td>buat draf expertise AI (Ollama vision; wajib verifikasi dokter)</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/ollama/status</td><td>status server Ollama + model vision</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/instances/{id}/jpg?quality=</td><td>1 gambar instance (JPEG)</td><td>✅</td></tr>
+              <tr><td>GET</td><td class="path">/instances/{id}/png?width=&amp;center=&amp;window=</td><td>1 gambar instance (PNG) + window/level untuk viewer</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/instances/{id}/file</td><td>unduh 1 file DICOM</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/settings</td><td>baca konfigurasi aktif (tanpa info API key)</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/settings/api-key</td><td>lihat API key utuh</td><td>❌ manager</td></tr>
@@ -772,15 +810,50 @@
       </div>
     </div>
     <div class="vb" id="modalBody">
-      <img id="modalImg" alt="" draggable="false">
-      <div class="vzoom" id="modalZoomBar">
-        <span id="zoomHint">scroll = zoom</span>
+      <div class="vtools" id="vTools">
+        <button type="button" data-tool="wl" class="on" title="Window/Level: tarik kiri/kanan = kontras, atas/bawah = kecerahan (W)">W/L</button>
+        <button type="button" data-tool="pan" title="Geser gambar (P)">Geser</button>
+        <button type="button" data-tool="zoom" title="Zoom: tarik atas/bawah (Z)">Zoom</button>
+        <span class="sep"></span>
+        <button type="button" data-tool="length" title="Ukur panjang (L)">Ukur</button>
+        <button type="button" data-tool="angle" title="Ukur sudut (A)">Sudut</button>
+        <button type="button" data-tool="roi" title="ROI elips: rata-rata/min/maks (E)">ROI</button>
+        <span class="sep"></span>
+        <button type="button" id="btnInvert" title="Invert hitam/putih (I)">Invert</button>
+        <button type="button" id="btnResetView" title="Reset zoom, window, dan ukuran (R)">Reset</button>
+        <label id="vPresetWrap" style="display:none">Preset
+          <select id="vPreset" title="Preset window radiologi"></select>
+        </label>
+        <span class="sep"></span>
         <button type="button" id="btnZoomOut" title="Perkecil (−)">−</button>
-        <span id="zoomLabel">100%</span>
+        <span id="vZoomLabel">100%</span>
         <button type="button" id="btnZoomIn" title="Perbesar (+)">+</button>
-        <button type="button" id="btnZoomFit" title="Sesuaikan ke layar (0)">Fit</button>
+        <button type="button" id="btnFit" title="Sesuaikan ke layar (0)">Fit</button>
+        <button type="button" id="btnClearMarks" title="Hapus semua ukuran pada study ini">Hapus ukuran</button>
       </div>
-      <div class="vload" id="modalLoading"><span class="spin"></span> memuat gambar…</div>
+      <div class="vmain">
+        <div class="vseries" id="vSeries"></div>
+        <div class="vstage" id="vStage">
+          <canvas id="vCanvas"></canvas>
+          <canvas id="vCanvasOv" class="vov"></canvas>
+          <div class="vhud vhud-tl" id="vHudTL"></div>
+          <div class="vhud vhud-tr" id="vHudTR"></div>
+          <div class="vhud vhud-bl" id="vHudBL"></div>
+          <div class="vhud vhud-br" id="vHudBR"></div>
+          <div class="vload" id="modalLoading"><span class="spin"></span> memuat gambar…</div>
+        </div>
+      </div>
+      <div class="vfoot">
+        <button type="button" id="btnPrevSlice" title="Slice sebelumnya (←)">◀</button>
+        <input id="vSlider" type="range" min="0" max="0" value="0" step="1" aria-label="Pilih slice">
+        <button type="button" id="btnNextSlice" title="Slice berikutnya (→)">▶</button>
+        <span id="vSliceLabel">1 / 1</span>
+        <span class="sep"></span>
+        <button type="button" id="btnCine" title="Putar cine (Spasi)">▶ Cine</button>
+        <label>fps
+          <input id="vFps" type="number" min="1" max="60" step="1" value="12">
+        </label>
+      </div>
     </div>
     <div class="cap" id="modalCap"></div>
   </div>
@@ -1168,7 +1241,6 @@ let pendingClearCallback = false;
     const tags = s.MainDicomTags || {};
     const pat = s.PatientMainDicomTags || {};
     const acc = tags.AccessionNumber || '';
-    const uid = tags.StudyInstanceUID || '';
     // Study tanpa AccessionNumber (mis. kiriman workstation USG) tetap bisa
     // dibuka: API menerima accession, ID Orthanc, atau UID sebagai kunci.
     const key = acc || (s.ID || '');
@@ -1176,8 +1248,6 @@ let pendingClearCallback = false;
     const img = key
       ? `<img src="${basePath}studies/${encodeURIComponent(key)}/png?width=320" alt="" decoding="async" onerror="this.parentNode.classList.add('noimg');this.remove()">`
       : '<span class="muted">tanpa gambar</span>';
-    const viewer = orthancBase && uid
-      ? `<a href="${orthancBase}/stone-webviewer/index.html?study=${encodeURIComponent(uid)}" target="_blank" rel="noopener">Viewer</a>` : '';
     const dlBase = acc ? esc(acc) : (pat.PatientID ? esc(pat.PatientID) : esc(key));
     // USG & EKG tidak diberi watermark (citra sudah memuat identitas pasien dari alat).
     const noWatermark = isNoWatermark(tags.Modality);
@@ -1205,7 +1275,7 @@ let pendingClearCallback = false;
         <div class="sub mono">${esc(pat.PatientID || '')} ${acc ? '· ' + esc(acc) : ''}</div>
         <div class="sub">${esc(fmtDate(tags.StudyDate, tags.StudyTime))}${modality}</div>
       </div>
-      <div class="actions">${full}${aiBtn}${zipJpg}${zip}${viewer}</div>
+      <div class="actions">${full}${aiBtn}${zipJpg}${zip}</div>
     </article>`;
   }
 
@@ -1359,249 +1429,954 @@ let pendingClearCallback = false;
   let modalKey = '';
   let modalInfo = null;
 
-  /* ---------- zoom pratinjau: scroll, pinch, geser, dobel klik ---------- */
-  const zoom = { fit: 1, scale: 1, x: 0, y: 0, ready: false };
-  const zoomPts = new Map();
-  let zoomPan = null;
-  let zoomPinch = null;
+  /* ---------- viewer study bergaya RadiAnt ----------
+     Tiap slice dirender server (PNG). Window/level dikirim ke Orthanc
+     (window-center/window-width) supaya kontras memakai pixel data asli, bukan filter CSS.
+     Ukur panjang/sudut/ROI digambar di canvas overlay dan disimpan per instance. */
+  const viewer = {
+    ready: false, key: '', info: null, modality: '',
+    seriesList: [], seriesIndex: 0, slices: [], index: 0,
+    img: null, iw: 0, ih: 0, fit: 1, cw: 0, ch: 0, dpr: 1, renderWidth: 1024,
+    zoom: 1, x: 0, y: 0,
+    tool: 'wl', drag: null, draw: null, angleStage: null,
+    wl: { c: null, w: null, autoC: null, autoW: null },
+    tone: { brightness: 1, contrast: 1 },
+    invert: false, spacing: null,
+    marks: new Map(), cache: new Map(), token: 0,
+    cineOn: false, cineTimer: null,
+    pending: null
+  };
 
-  const ZOOM_MIN = 1;
-  const ZOOM_MAX = 8;
+  const V_CACHE_MAX = 160;
+  const V_PRESETS = {
+    CT: [['Auto (DICOM)', null, null], ['Soft tissue', 40, 400], ['Lung', -600, 1500],
+         ['Bone', 400, 2000], ['Brain', 40, 80], ['Angio', 300, 600], ['Abdomen', 60, 400]],
+    DX: [['Auto (DICOM)', null, null], ['Tulang', 1000, 2000], ['Jaringan lunak', 300, 1200]],
+    CR: [['Auto (DICOM)', null, null], ['Tulang', 1000, 2000], ['Jaringan lunak', 300, 1200]],
+    MR: [['Auto (DICOM)', null, null], ['T1', 500, 1000], ['T2', 1000, 2000]]
+  };
+  const V_TOOL_HINTS = {
+    wl: 'W/L: kiri/kanan = kontras, atas/bawah = kecerahan',
+    pan: 'Geser: tarik untuk memindahkan gambar',
+    zoom: 'Zoom: tarik atas/bawah',
+    length: 'Ukur: tarik dari titik awal ke titik akhir',
+    angle: 'Sudut: tarik sinar pertama, lalu tarik sinar kedua',
+    roi: 'ROI: tarik kotak elips untuk rata-rata/min/maks'
+  };
 
-  function zoomClamp() {
-    const img = $('modalImg');
-    const body = $('modalBody');
-    if (!img.naturalWidth || !img.naturalHeight) return;
-    const k = zoom.fit * zoom.scale;
-    const dw = img.naturalWidth * k;
-    const dh = img.naturalHeight * k;
-    const cw = body.clientWidth;
-    const ch = body.clientHeight;
-    zoom.x = dw <= cw ? (cw - dw) / 2 : Math.min(0, Math.max(cw - dw, zoom.x));
-    zoom.y = dh <= ch ? (ch - dh) / 2 : Math.min(0, Math.max(ch - dh, zoom.y));
+  const vClamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const vRound = (v) => Math.round(v * 10) / 10;
+  const vIsTyping = (e) => {
+    const t = e.target;
+    return !!t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || '');
+  };
+
+  function vCacheGet(url) {
+    const hit = viewer.cache.get(url);
+    if (hit) {
+      viewer.cache.delete(url);
+      viewer.cache.set(url, hit);
+    }
+    return hit || null;
   }
 
-  function zoomApply() {
-    const img = $('modalImg');
-    const body = $('modalBody');
-    if (!img.naturalWidth || !img.naturalHeight) return;
-    zoom.cw = body.clientWidth;
-    zoom.ch = body.clientHeight;
-    zoomClamp();
-    img.style.transform = 'translate(' + zoom.x + 'px, ' + zoom.y + 'px) scale(' + (zoom.fit * zoom.scale) + ')';
-    $('zoomLabel').textContent = Math.round(zoom.scale * 100) + '%';
-    body.classList.toggle('zoomed', zoom.scale > 1.001);
+  function vCacheSet(url, img) {
+    if (viewer.cache.has(url)) viewer.cache.delete(url);
+    viewer.cache.set(url, img);
+    while (viewer.cache.size > V_CACHE_MAX) viewer.cache.delete(viewer.cache.keys().next().value);
   }
 
-  function zoomFitScale() {
-    const img = $('modalImg');
-    const body = $('modalBody');
-    if (!img.naturalWidth || !img.naturalHeight) return 1;
-    return Math.min(body.clientWidth / img.naturalWidth, body.clientHeight / img.naturalHeight) || 1;
+  function vSliceUrl(slice, width) {
+    if (!slice || !slice.instance_id) return '';
+    let url = basePath + 'instances/' + encodeURIComponent(slice.instance_id) + '/png?width=' + Math.round(width);
+    const wl = viewer.wl;
+    if (wl.c != null && wl.w != null && wl.w > 0) {
+      url += '&center=' + vRound(wl.c) + '&window=' + vRound(wl.w);
+    }
+    return url;
   }
 
-  function zoomReset() {
-    zoom.scale = 1;
-    zoom.fit = zoomFitScale();
-    zoom.x = 0;
-    zoom.y = 0;
-    zoom.ready = true;
-    $('modalBody').classList.add('ready');
-    zoomApply();
+  function vLoadSliceImage(slice, width) {
+    const url = vSliceUrl(slice, width);
+    if (!url) return Promise.reject(new Error('slice kosong'));
+    const hit = vCacheGet(url);
+    if (hit) return Promise.resolve(hit);
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => { vCacheSet(url, img); resolve(img); };
+      img.onerror = () => reject(new Error('gambar tidak dapat dimuat'));
+      img.src = url;
+    });
   }
 
-  function zoomAt(factor, clientX, clientY) {
-    const body = $('modalBody');
-    if (!zoom.ready || !isFinite(factor) || factor <= 0) return;
-    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom.scale * factor));
-    if (Math.abs(next - zoom.scale) < 1e-4) return;
-
-    const rect = body.getBoundingClientRect();
-    const px = clientX - rect.left;
-    const py = clientY - rect.top;
-    const k0 = zoom.fit * zoom.scale;
-    const k1 = zoom.fit * next;
-    const u = (px - zoom.x) / k0;
-    const v = (py - zoom.y) / k0;
-
-    zoom.scale = next;
-    zoom.x = px - u * k1;
-    zoom.y = py - v * k1;
-    zoomApply();
+  function vShowLoading(message) {
+    const el = $('modalLoading');
+    el.style.display = 'grid';
+    el.innerHTML = '<span class="spin"></span> ' + esc(message || 'memuat…');
   }
 
-  function zoomCenter() {
-    const r = $('modalBody').getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  function vHideLoading() {
+    $('modalLoading').style.display = 'none';
   }
 
-  function zoomBy(factor) {
-    const c = zoomCenter();
-    zoomAt(factor, c.x, c.y);
+  function vResizeCanvas() {
+    const stage = $('vStage');
+    if (!stage) return;
+    viewer.dpr = window.devicePixelRatio || 1;
+    viewer.cw = Math.max(1, stage.clientWidth);
+    viewer.ch = Math.max(1, stage.clientHeight);
+    ['vCanvas', 'vCanvasOv'].forEach((id) => {
+      const canvas = $(id);
+      canvas.width = Math.round(viewer.cw * viewer.dpr);
+      canvas.height = Math.round(viewer.ch * viewer.dpr);
+    });
+    viewer.renderWidth = Math.round(vClamp(viewer.cw * viewer.dpr, 640, 1600));
   }
 
-  function zoomEndPointers() {
-    zoomPts.clear();
-    zoomPinch = null;
-    zoomPan = null;
-    $('modalBody').classList.remove('panning');
+  function vClampPan() {
+    const k = viewer.fit * viewer.zoom;
+    if (!viewer.iw || !viewer.ih || !k) return;
+    const dw = viewer.iw * k;
+    const dh = viewer.ih * k;
+    viewer.x = dw <= viewer.cw ? (viewer.cw - dw) / 2 : vClamp(viewer.x, viewer.cw - dw, 0);
+    viewer.y = dh <= viewer.ch ? (viewer.ch - dh) / 2 : vClamp(viewer.y, viewer.ch - dh, 0);
   }
 
-  (function bindZoom() {
-    const body = $('modalBody');
+  function vDraw() {
+    if (!viewer.ready) return;
+    const canvas = $('vCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(viewer.dpr, 0, 0, viewer.dpr, 0, 0);
+    ctx.fillStyle = '#05080f';
+    ctx.fillRect(0, 0, viewer.cw, viewer.ch);
+    if (viewer.img && viewer.iw && viewer.ih) {
+      viewer.fit = Math.min(viewer.cw / viewer.iw, viewer.ch / viewer.ih) || 1;
+      vClampPan();
+      const k = viewer.fit * viewer.zoom;
+      const filters = [];
+      if (viewer.invert) filters.push('invert(1)');
+      if (viewer.tone.brightness !== 1 || viewer.tone.contrast !== 1) {
+        filters.push('brightness(' + viewer.tone.brightness.toFixed(3) + ')');
+        filters.push('contrast(' + viewer.tone.contrast.toFixed(3) + ')');
+      }
+      ctx.imageSmoothingEnabled = k < 2.5;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.filter = filters.length ? filters.join(' ') : 'none';
+      ctx.drawImage(viewer.img, viewer.x, viewer.y, viewer.iw * k, viewer.ih * k);
+      ctx.filter = 'none';
+    }
+    vDrawMarks();
+    vUpdateHud();
+  }
 
-    body.addEventListener('wheel', (e) => {
-      if (!zoom.ready) return;
+  function vScreenX(x) { return viewer.x + x * viewer.fit * viewer.zoom; }
+  function vScreenY(y) { return viewer.y + y * viewer.fit * viewer.zoom; }
+
+  function vDot(ctx, x, y) {
+    ctx.beginPath();
+    ctx.arc(x, y, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function vTag(ctx, x, y, text) {
+    if (!text) return;
+    const width = ctx.measureText(text).width;
+    ctx.fillStyle = 'rgba(7, 11, 20, .8)';
+    ctx.fillRect(x - 3, y - 15, width + 6, 17);
+    ctx.fillStyle = '#ffd54a';
+    ctx.fillText(text, x, y - 2);
+  }
+
+  function vDrawMarks() {
+    const canvas = $('vCanvasOv');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(viewer.dpr, 0, 0, viewer.dpr, 0, 0);
+    ctx.clearRect(0, 0, viewer.cw, viewer.ch);
+    if (!viewer.img) return;
+    const k = viewer.fit * viewer.zoom;
+    ctx.lineWidth = 1.4;
+    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textBaseline = 'alphabetic';
+
+    const slice = viewer.slices[viewer.index];
+    const list = ((slice && viewer.marks.get(slice.instance_id)) || []).slice();
+    if (viewer.draw) list.push(viewer.draw);
+
+    list.forEach((mark) => {
+      ctx.strokeStyle = '#ffd54a';
+      ctx.fillStyle = '#ffd54a';
+      if (mark.type === 'length' && mark.pts.length >= 2) {
+        const a = mark.pts[0], b = mark.pts[1];
+        ctx.beginPath();
+        ctx.moveTo(vScreenX(a.x), vScreenY(a.y));
+        ctx.lineTo(vScreenX(b.x), vScreenY(b.y));
+        ctx.stroke();
+        vDot(ctx, vScreenX(a.x), vScreenY(a.y));
+        vDot(ctx, vScreenX(b.x), vScreenY(b.y));
+        vTag(ctx, (vScreenX(a.x) + vScreenX(b.x)) / 2, (vScreenY(a.y) + vScreenY(b.y)) / 2, mark.label);
+      } else if (mark.type === 'angle' && mark.pts.length >= 2) {
+        const v = mark.pts[0];
+        const vx = vScreenX(v.x), vy = vScreenY(v.y);
+        [mark.pts[1], mark.pts[2]].forEach((p) => {
+          if (!p) return;
+          ctx.beginPath();
+          ctx.moveTo(vx, vy);
+          ctx.lineTo(vScreenX(p.x), vScreenY(p.y));
+          ctx.stroke();
+        });
+        vDot(ctx, vx, vy);
+        mark.pts.slice(1).forEach((p) => p && vDot(ctx, vScreenX(p.x), vScreenY(p.y)));
+        const arc = Math.min(46, Math.max(20, 24 * k));
+        const a1 = Math.atan2(vScreenY(mark.pts[1].y) - vy, vScreenX(mark.pts[1].x) - vx);
+        const a2 = mark.pts[2] ? Math.atan2(vScreenY(mark.pts[2].y) - vy, vScreenX(mark.pts[2].x) - vx) : a1;
+        ctx.beginPath();
+        ctx.arc(vx, vy, arc, a1, a2, a2 < a1);
+        ctx.stroke();
+        if (mark.label) vTag(ctx, vx, vy, mark.label);
+      } else if (mark.type === 'roi' && mark.pts.length >= 2) {
+        const a = mark.pts[0], b = mark.pts[1];
+        const cx = (vScreenX(a.x) + vScreenX(b.x)) / 2;
+        const cy = (vScreenY(a.y) + vScreenY(b.y)) / 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy,
+          Math.max(1, Math.abs(vScreenX(b.x) - vScreenX(a.x)) / 2),
+          Math.max(1, Math.abs(vScreenY(b.y) - vScreenY(a.y)) / 2),
+          0, 0, Math.PI * 2);
+        ctx.stroke();
+        if (mark.label) vTag(ctx, cx, cy, mark.label);
+      }
+    });
+  }
+
+  function vUpdateHud() {
+    const info = viewer.info || {};
+    const series = viewer.seriesList[viewer.seriesIndex] || {};
+    const slice = viewer.slices[viewer.index] || {};
+    const total = viewer.slices.length || 1;
+
+    $('vHudTL').textContent = [info.name || '(tanpa nama)', info.pid ? 'RM ' + info.pid : '', info.acc || '']
+      .filter(Boolean).join('\n');
+    $('vHudTR').textContent = [
+      [viewer.modality, 'S' + (series.number || '1'), series.description].filter(Boolean).join(' · '),
+      'Slice ' + (viewer.index + 1) + ' / ' + total,
+      slice.instance_number ? '#' + slice.instance_number : ''
+    ].filter(Boolean).join('\n');
+
+    const wlText = (viewer.wl.c != null && viewer.wl.w != null)
+      ? 'W ' + vRound(viewer.wl.w) + '  L ' + vRound(viewer.wl.c)
+      : 'Window otomatis · kecerahan ' + viewer.tone.brightness.toFixed(2) + ' · kontras ' + viewer.tone.contrast.toFixed(2);
+    $('vHudBL').textContent = wlText + '\nZoom ' + Math.round(viewer.zoom * 100) + '%' + (viewer.invert ? ' · invert' : '');
+    $('vHudBR').textContent = viewer.cineOn
+      ? '▶ cine ' + vCineFps() + ' fps'
+      : (V_TOOL_HINTS[viewer.tool] || '');
+    $('vZoomLabel').textContent = Math.round(viewer.zoom * 100) + '%';
+    $('vSliceLabel').textContent = (viewer.index + 1) + ' / ' + total;
+  }
+
+  function vRender(width) {
+    const slice = viewer.slices[viewer.index];
+    if (!slice) return;
+    const token = ++viewer.token;
+    const target = width || viewer.renderWidth;
+    const slow = setTimeout(() => {
+      if (token === viewer.token) vShowLoading('memuat slice…');
+    }, 220);
+
+    vLoadSliceImage(slice, target).then((img) => {
+      clearTimeout(slow);
+      if (token !== viewer.token) return;
+      viewer.img = img;
+      viewer.iw = img.naturalWidth;
+      viewer.ih = img.naturalHeight;
+      viewer.fit = Math.min(viewer.cw / viewer.iw, viewer.ch / viewer.ih) || 1;
+      vHideLoading();
+      vDraw();
+      vPrefetch();
+    }).catch(() => {
+      clearTimeout(slow);
+      if (token !== viewer.token) return;
+      vShowLoading('Gambar tidak dapat dimuat untuk slice ini.');
+    });
+  }
+
+  function vFlushRender() {
+    if (viewer.pending) {
+      clearTimeout(viewer.pending);
+      viewer.pending = null;
+    }
+    vRender(0);
+  }
+
+  function vScheduleRender(delay) {
+    if (viewer.pending) return;
+    viewer.pending = setTimeout(() => {
+      viewer.pending = null;
+      vRender(Math.min(800, viewer.renderWidth));
+    }, delay);
+  }
+
+  function vPrefetch() {
+    [1, -1, 2].forEach((offset) => {
+      const slice = viewer.slices[viewer.index + offset];
+      if (slice) vLoadSliceImage(slice, viewer.renderWidth).catch(() => {});
+    });
+  }
+
+  function vGoTo(index) {
+    const total = viewer.slices.length;
+    if (!total) return;
+    const next = ((index % total) + total) % total;
+    if (next === viewer.index && viewer.img) return;
+    viewer.index = next;
+    viewer.draw = null;
+    $('vSlider').value = String(next);
+    // Cached slice tampil instan; overlay "memuat" hanya muncul bila >220 ms.
+    vRender(0);
+    vUpdateHud();
+  }
+
+  function vZoomAt(factor, cx, cy) {
+    const next = vClamp(viewer.zoom * factor, 0.2, 16);
+    if (Math.abs(next - viewer.zoom) < 1e-4) return;
+    const k0 = viewer.fit * viewer.zoom;
+    const k1 = viewer.fit * next;
+    viewer.x = cx - ((cx - viewer.x) / k0) * k1;
+    viewer.y = cy - ((cy - viewer.y) / k0) * k1;
+    viewer.zoom = next;
+    vDraw();
+  }
+
+  function vFitView() {
+    viewer.zoom = 1;
+    viewer.x = 0;
+    viewer.y = 0;
+    vDraw();
+  }
+
+  function vPoint(e) {
+    const rect = $('vStage').getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const k = (viewer.fit * viewer.zoom) || 1;
+    return { sx, sy, x: (sx - viewer.x) / k, y: (sy - viewer.y) / k };
+  }
+
+  function vAngleLabel(stage) {
+    const v1 = { x: stage.rayA.x - stage.vertex.x, y: stage.rayA.y - stage.vertex.y };
+    const v2 = { x: stage.rayB.x - stage.vertex.x, y: stage.rayB.y - stage.vertex.y };
+    const a1 = Math.atan2(v1.y, v1.x);
+    const a2 = Math.atan2(v2.y, v2.x);
+    let deg = Math.abs((a1 - a2) * 180 / Math.PI);
+    if (deg > 180) deg = 360 - deg;
+    return deg.toFixed(1) + '°';
+  }
+
+  function vSyncAngleDraw() {
+    const stage = viewer.angleStage;
+    if (!stage) {
+      viewer.draw = null;
+      return;
+    }
+    const pts = [stage.vertex, stage.rayA];
+    if (stage.rayB) pts.push(stage.rayB);
+    viewer.draw = { type: 'angle', pts, label: stage.rayB ? vAngleLabel(stage) : '' };
+  }
+
+  function vPushMark(mark) {
+    const slice = viewer.slices[viewer.index];
+    if (!slice) return;
+    const list = viewer.marks.get(slice.instance_id) || [];
+    list.push(mark);
+    viewer.marks.set(slice.instance_id, list);
+    vDrawMarks();
+  }
+
+  function vRoiStats(cx, cy, rx, ry) {
+    try {
+      const canvas = $('vCanvas');
+      const ctx = canvas.getContext('2d');
+      const s = viewer.dpr;
+      const k = viewer.fit * viewer.zoom;
+      const px = (viewer.x + cx * k) * s;
+      const py = (viewer.y + cy * k) * s;
+      const prx = Math.max(1, rx * k * s);
+      const pry = Math.max(1, ry * k * s);
+      const x0 = Math.max(0, Math.floor(px - prx));
+      const x1 = Math.min(canvas.width - 1, Math.ceil(px + prx));
+      const y0 = Math.max(0, Math.floor(py - pry));
+      const y1 = Math.min(canvas.height - 1, Math.ceil(py + pry));
+      if (x1 <= x0 || y1 <= y0) return null;
+      const w = x1 - x0 + 1;
+      const h = y1 - y0 + 1;
+      const data = ctx.getImageData(x0, y0, w, h).data;
+      let count = 0, sum = 0, min = 255, max = 0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const nx = (x - (px - x0)) / prx;
+          const ny = (y - (py - y0)) / pry;
+          if (nx * nx + ny * ny > 1) continue;
+          const i = (y * w + x) * 4;
+          const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          count += 1;
+          sum += gray;
+          if (gray < min) min = gray;
+          if (gray > max) max = gray;
+        }
+      }
+      if (!count) return null;
+      return { mean: sum / count, min, max };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function vFinishShape(drag) {
+    const draw = viewer.draw;
+    viewer.draw = null;
+    if (!draw || !drag.moved) {
+      vDrawMarks();
+      return;
+    }
+    if (draw.type === 'length') {
+      const a = draw.pts[0], b = draw.pts[1];
+      const spacing = viewer.spacing;
+      let label;
+      if (spacing) {
+        const dx = (b.x - a.x) * spacing[1];
+        const dy = (b.y - a.y) * spacing[0];
+        label = Math.hypot(dx, dy).toFixed(1) + ' mm';
+      } else {
+        label = Math.hypot(b.x - a.x, b.y - a.y).toFixed(0) + ' px';
+      }
+      vPushMark({ type: 'length', pts: [a, b], label });
+    } else if (draw.type === 'roi') {
+      const a = draw.pts[0], b = draw.pts[1];
+      const cx = (a.x + b.x) / 2;
+      const cy = (a.y + b.y) / 2;
+      const rx = Math.abs(b.x - a.x) / 2;
+      const ry = Math.abs(b.y - a.y) / 2;
+      const stats = vRoiStats(cx, cy, rx, ry);
+      const label = stats
+        ? 'μ ' + stats.mean.toFixed(0) + ' · ' + stats.min.toFixed(0) + '–' + stats.max.toFixed(0)
+        : 'ROI';
+      vPushMark({ type: 'roi', pts: [a, b], label });
+    }
+  }
+
+  function vApplyWindow(drag, dx, dy) {
+    if (viewer.wl.autoC != null && viewer.wl.autoW != null) {
+      const base = Math.max(20, viewer.wl.autoW);
+      viewer.wl.w = Math.max(1, drag.wlW + dx * base / 220);
+      viewer.wl.c = drag.wlC + dy * base / 220;
+      vDraw();
+      vScheduleRender(150);
+    } else {
+      viewer.tone.brightness = vClamp(drag.tone.brightness - dy * 0.004, 0.2, 3);
+      viewer.tone.contrast = vClamp(drag.tone.contrast + dx * 0.004, 0.2, 3);
+      vDraw();
+    }
+  }
+
+  function vSetTool(tool) {
+    if (!Object.prototype.hasOwnProperty.call(V_TOOL_HINTS, tool)) tool = 'wl';
+    viewer.tool = tool;
+    viewer.angleStage = null;
+    viewer.draw = null;
+    Array.prototype.forEach.call($('vTools').querySelectorAll('button[data-tool]'), (btn) => {
+      btn.classList.toggle('on', btn.dataset.tool === tool);
+    });
+    $('vStage').style.cursor = tool === 'pan' ? 'grab' : (tool === 'zoom' ? 'ns-resize' : 'crosshair');
+    vDrawMarks();
+    vUpdateHud();
+  }
+
+  function vCineFps() {
+    return vClamp(parseInt($('vFps').value, 10) || 12, 1, 60);
+  }
+
+  function vCineToggle(force) {
+    const on = force === undefined ? !viewer.cineOn : !!force;
+    viewer.cineOn = on;
+    if (viewer.cineTimer) {
+      clearInterval(viewer.cineTimer);
+      viewer.cineTimer = null;
+    }
+    $('btnCine').classList.toggle('on', on);
+    $('btnCine').textContent = on ? '⏸ Cine' : '▶ Cine';
+    if (on) {
+      if (viewer.slices.length < 2) {
+        viewer.cineOn = false;
+        $('btnCine').classList.remove('on');
+        $('btnCine').textContent = '▶ Cine';
+        toast('Cine butuh lebih dari satu slice.');
+        return;
+      }
+      vPreloadCine();
+      viewer.cineTimer = setInterval(() => vGoTo(viewer.index + 1), Math.round(1000 / vCineFps()));
+    }
+    vUpdateHud();
+  }
+
+  async function vPreloadCine() {
+    for (let i = 0; i < viewer.slices.length && viewer.cineOn; i++) {
+      await vLoadSliceImage(viewer.slices[i], viewer.renderWidth).catch(() => {});
+    }
+  }
+
+  function vBuildSeries(list) {
+    const groups = new Map();
+    list.forEach((row) => {
+      const key = String(row.series_number || '1');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    });
+    viewer.seriesList = Array.from(groups.entries()).map(([number, rows]) => {
+      rows.sort((a, b) => (parseInt(a.instance_number, 10) || 0) - (parseInt(b.instance_number, 10) || 0));
+      const first = rows[0] || {};
+      return {
+        number,
+        description: first.series_description || '',
+        slices: rows,
+        wc: typeof first.window_center === 'number' ? first.window_center : null,
+        ww: typeof first.window_width === 'number' ? first.window_width : null,
+        spacing: Array.isArray(first.pixel_spacing) && first.pixel_spacing.length === 2 ? first.pixel_spacing : null
+      };
+    }).sort((a, b) => (parseFloat(a.number) || 0) - (parseFloat(b.number) || 0));
+  }
+
+  function vFillPresets() {
+    const presets = V_PRESETS[viewer.modality] || [];
+    const wrap = $('vPresetWrap');
+    if (!presets.length || viewer.wl.autoC == null) {
+      wrap.style.display = 'none';
+      $('vPreset').innerHTML = '';
+      return;
+    }
+    wrap.style.display = 'flex';
+    $('vPreset').innerHTML = presets.map((preset, i) => '<option value="' + i + '">' + esc(preset[0]) + '</option>').join('');
+    $('vPreset').value = '0';
+  }
+
+  function vSelectSeries(index) {
+    const series = viewer.seriesList[index];
+    if (!series) return;
+    // USG/EKG: citra berwarna & alat sudah menata kontras → W/L memakai
+    // kecerahan/kontras canvas, bukan window Orthanc.
+    const toneOnly = isNoWatermark(viewer.modality);
+    viewer.seriesIndex = index;
+    viewer.slices = series.slices;
+    viewer.index = 0;
+    viewer.img = null;
+    viewer.iw = 0;
+    viewer.ih = 0;
+    viewer.wl = {
+      c: toneOnly ? null : series.wc,
+      w: toneOnly ? null : series.ww,
+      autoC: toneOnly ? null : series.wc,
+      autoW: toneOnly ? null : series.ww
+    };
+    viewer.spacing = series.spacing;
+    viewer.tone = { brightness: 1, contrast: 1 };
+    viewer.zoom = 1;
+    viewer.x = 0;
+    viewer.y = 0;
+    viewer.draw = null;
+    viewer.angleStage = null;
+    $('vSlider').max = String(Math.max(0, viewer.slices.length - 1));
+    $('vSlider').value = '0';
+    vFillPresets();
+    vUpdateHud();
+  }
+
+  function vRenderSeriesPanel() {
+    const box = $('vSeries');
+    const multi = viewer.seriesList.length > 1;
+    box.classList.toggle('multi', multi);
+    if (!multi) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = viewer.seriesList.map((series, i) => {
+      const first = series.slices[0];
+      const thumb = first
+        ? '<img src="' + basePath + 'instances/' + encodeURIComponent(first.instance_id) + '/png?width=120" alt="">'
+        : '';
+      const label = 'S' + series.number + (series.description ? ' · ' + series.description : '') + ' (' + series.slices.length + ')';
+      return '<button type="button" data-series="' + i + '" class="' + (i === viewer.seriesIndex ? 'on' : '') + '" title="' + esc(label) + '">'
+        + thumb + '<span>' + esc(label) + '</span></button>';
+    }).join('');
+  }
+
+  function vResetView() {
+    viewer.zoom = 1;
+    viewer.x = 0;
+    viewer.y = 0;
+    viewer.invert = false;
+    viewer.tone = { brightness: 1, contrast: 1 };
+    viewer.wl.c = viewer.wl.autoC;
+    viewer.wl.w = viewer.wl.autoW;
+    viewer.draw = null;
+    viewer.angleStage = null;
+    $('btnInvert').classList.remove('on');
+    if ($('vPreset').options.length) $('vPreset').value = '0';
+    vFlushRender();
+  }
+
+  (function bindViewer() {
+    const stage = $('vStage');
+    const pointers = new Map();
+    let pinch = null;
+
+    function pinchDistance() {
+      const pts = Array.from(pointers.values());
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+    }
+
+    stage.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (!viewer.ready) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        pinch = { dist: pinchDistance() };
+        viewer.drag = null;
+        return;
+      }
+      if (pointers.size > 2) return;
+      const p = vPoint(e);
+      const tool = e.button === 2 ? 'zoom' : ((e.button === 1 || e.shiftKey) ? 'pan' : viewer.tool);
+      viewer.drag = {
+        id: e.pointerId, tool, sx: p.sx, sy: p.sy,
+        ox: viewer.x, oy: viewer.y, zoom: viewer.zoom,
+        wlC: viewer.wl.c, wlW: viewer.wl.w, tone: { brightness: viewer.tone.brightness, contrast: viewer.tone.contrast },
+        moved: false
+      };
+      if (stage.setPointerCapture) {
+        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+      }
+      if (tool === 'angle') {
+        const current = viewer.angleStage;
+        if (!current) {
+          viewer.angleStage = { vertex: { x: p.x, y: p.y }, rayA: { x: p.x, y: p.y }, rayB: null };
+        } else if (!current.rayB) {
+          current.rayB = { x: p.x, y: p.y };
+        } else {
+          viewer.angleStage = { vertex: { x: p.x, y: p.y }, rayA: { x: p.x, y: p.y }, rayB: null };
+        }
+        vSyncAngleDraw();
+        vDrawMarks();
+      } else if (tool === 'length' || tool === 'roi') {
+        viewer.draw = { type: tool, pts: [{ x: p.x, y: p.y }, { x: p.x, y: p.y }], label: '' };
+      }
+      e.preventDefault();
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size === 2) {
+        const dist = pinchDistance();
+        const rect = stage.getBoundingClientRect();
+        const pts = Array.from(pointers.values());
+        const cx = (pts[0].x + pts[1].x) / 2 - rect.left;
+        const cy = (pts[0].y + pts[1].y) / 2 - rect.top;
+        vZoomAt(dist / pinch.dist, cx, cy);
+        pinch.dist = dist;
+        return;
+      }
+      const drag = viewer.drag;
+      if (!drag) return;
+      const p = vPoint(e);
+      const dx = p.sx - drag.sx;
+      const dy = p.sy - drag.sy;
+      if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+      if (drag.tool === 'pan') {
+        viewer.x = drag.ox + dx;
+        viewer.y = drag.oy + dy;
+        vDraw();
+      } else if (drag.tool === 'zoom') {
+        viewer.zoom = vClamp(drag.zoom * Math.exp(-dy * 0.005), 0.2, 16);
+        vDraw();
+      } else if (drag.tool === 'wl') {
+        vApplyWindow(drag, dx, dy);
+      } else if (drag.tool === 'angle') {
+        const current = viewer.angleStage;
+        if (current) {
+          if (current.rayB) current.rayB = { x: p.x, y: p.y };
+          else current.rayA = { x: p.x, y: p.y };
+          vSyncAngleDraw();
+          vDrawMarks();
+        }
+      } else if (viewer.draw) {
+        viewer.draw.pts[1] = { x: p.x, y: p.y };
+        vDrawMarks();
+      }
+    });
+
+    function finish(e) {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = null;
+      const drag = viewer.drag;
+      viewer.drag = null;
+      if (!drag) return;
+      if (drag.tool === 'wl' && drag.moved) vFlushRender();
+      else if (drag.tool === 'length' || drag.tool === 'roi') vFinishShape(drag);
+      else if (drag.tool === 'angle') {
+        const current = viewer.angleStage;
+        if (current && current.rayB) {
+          const mark = { type: 'angle', pts: [current.vertex, current.rayA, current.rayB], label: vAngleLabel(current) };
+          viewer.angleStage = null;
+          viewer.draw = null;
+          vPushMark(mark);
+        } else {
+          vDrawMarks();
+        }
+      }
+    }
+
+    stage.addEventListener('pointerup', finish);
+    stage.addEventListener('pointercancel', finish);
+
+    stage.addEventListener('wheel', (e) => {
+      if (!viewer.ready) return;
       e.preventDefault();
       let dy = e.deltaY;
       if (e.deltaMode === 1) dy *= 16;
-      else if (e.deltaMode === 2) dy *= body.clientHeight;
-      zoomAt(Math.exp(-dy * 0.0015), e.clientX, e.clientY);
+      else if (e.deltaMode === 2) dy *= stage.clientHeight;
+      if (e.ctrlKey || e.metaKey) {
+        const rect = stage.getBoundingClientRect();
+        vZoomAt(Math.exp(-dy * 0.002), e.clientX - rect.left, e.clientY - rect.top);
+      } else if (viewer.slices.length > 1) {
+        vGoTo(viewer.index + (dy > 0 ? 1 : -1));
+      } else {
+        const rect = stage.getBoundingClientRect();
+        vZoomAt(Math.exp(-dy * 0.002), e.clientX - rect.left, e.clientY - rect.top);
+      }
     }, { passive: false });
 
-    body.addEventListener('pointerdown', (e) => {
-      if (!zoom.ready || e.button > 0) return;
-      zoomPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (zoomPts.size === 2) {
-        const [a, b] = Array.from(zoomPts.values());
-        zoomPinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
-        zoomPan = null;
-        body.classList.remove('panning');
-        return;
-      }
-      if (zoom.scale <= 1.001) return;
-      zoomPan = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: zoom.x, oy: zoom.y };
-      body.classList.add('panning');
-      if (body.setPointerCapture) {
-        try { body.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+    stage.addEventListener('dblclick', (e) => {
+      if (!viewer.ready) return;
+      if (viewer.zoom > 1.001) {
+        vFitView();
+      } else {
+        const rect = stage.getBoundingClientRect();
+        vZoomAt(2, e.clientX - rect.left, e.clientY - rect.top);
       }
     });
 
-    body.addEventListener('pointermove', (e) => {
-      if (zoomPts.has(e.pointerId)) zoomPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-      if (zoomPinch && zoomPts.size === 2) {
-        const [a, b] = Array.from(zoomPts.values());
-        const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-        zoomAt(dist / zoomPinch.dist, (a.x + b.x) / 2, (a.y + b.y) / 2);
-        zoomPinch.dist = dist;
-        return;
-      }
-
-      if (!zoomPan || e.pointerId !== zoomPan.id) return;
-      zoom.x = zoomPan.ox + (e.clientX - zoomPan.x);
-      zoom.y = zoomPan.oy + (e.clientY - zoomPan.y);
-      zoomApply();
+    $('vTools').addEventListener('click', (e) => {
+      const btn = e.target.closest ? e.target.closest('button[data-tool]') : null;
+      if (btn) vSetTool(btn.dataset.tool);
     });
 
-    ['pointerup', 'pointercancel'].forEach((ev) => {
-      body.addEventListener(ev, (e) => {
-        zoomPts.delete(e.pointerId);
-        if (zoomPts.size < 2) zoomPinch = null;
-        if (zoomPan && e.pointerId === zoomPan.id) {
-          zoomPan = null;
-          body.classList.remove('panning');
-        }
-      });
+    $('vSeries').addEventListener('click', (e) => {
+      const btn = e.target.closest ? e.target.closest('button[data-series]') : null;
+      if (!btn) return;
+      vSelectSeries(parseInt(btn.dataset.series, 10) || 0);
+      vRenderSeriesPanel();
+      vFlushRender();
     });
 
-    body.addEventListener('dblclick', (e) => {
-      if (!zoom.ready) return;
-      if (zoom.scale > 1.001) zoomReset();
-      else zoomAt(2.5, e.clientX, e.clientY);
+    $('btnInvert').addEventListener('click', () => {
+      viewer.invert = !viewer.invert;
+      $('btnInvert').classList.toggle('on', viewer.invert);
+      vDraw();
+    });
+    $('btnResetView').addEventListener('click', vResetView);
+    $('btnZoomIn').addEventListener('click', () => vZoomAt(1.5, viewer.cw / 2, viewer.ch / 2));
+    $('btnZoomOut').addEventListener('click', () => vZoomAt(1 / 1.5, viewer.cw / 2, viewer.ch / 2));
+    $('btnFit').addEventListener('click', vFitView);
+    $('btnClearMarks').addEventListener('click', () => {
+      viewer.marks.clear();
+      viewer.draw = null;
+      viewer.angleStage = null;
+      vDrawMarks();
+    });
+    $('btnPrevSlice').addEventListener('click', () => vGoTo(viewer.index - 1));
+    $('btnNextSlice').addEventListener('click', () => vGoTo(viewer.index + 1));
+    $('vSlider').addEventListener('input', () => vGoTo(parseInt($('vSlider').value, 10) || 0));
+    $('btnCine').addEventListener('click', () => vCineToggle());
+    $('vFps').addEventListener('change', () => {
+      if (!viewer.cineOn) return;
+      clearInterval(viewer.cineTimer);
+      viewer.cineTimer = setInterval(() => vGoTo(viewer.index + 1), Math.round(1000 / vCineFps()));
+      vUpdateHud();
+    });
+    $('vPreset').addEventListener('change', () => {
+      const presets = V_PRESETS[viewer.modality] || [];
+      const preset = presets[parseInt($('vPreset').value, 10) || 0];
+      if (!preset) return;
+      viewer.wl.c = preset[1] != null ? preset[1] : viewer.wl.autoC;
+      viewer.wl.w = preset[2] != null ? preset[2] : viewer.wl.autoW;
+      viewer.tone = { brightness: 1, contrast: 1 };
+      vFlushRender();
     });
 
-    $('btnZoomIn').addEventListener('click', () => zoomBy(1.5));
-    $('btnZoomOut').addEventListener('click', () => zoomBy(1 / 1.5));
-    $('btnZoomFit').addEventListener('click', zoomReset);
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => {
+        if ($('modal').classList.contains('open')) viewerResize();
+      }).observe($('modalBody'));
+    }
   })();
 
-  function openModal(data) {
+  function vKey(e) {
+    if (!viewer.ready || vIsTyping(e)) return false;
+    const key = e.key;
+    if (key === 'ArrowRight' || key === 'ArrowDown' || key === 'PageDown') {
+      vGoTo(viewer.index + (key === 'PageDown' ? 10 : 1));
+      e.preventDefault();
+      return true;
+    }
+    if (key === 'ArrowLeft' || key === 'ArrowUp' || key === 'PageUp') {
+      vGoTo(viewer.index - (key === 'PageUp' ? 10 : 1));
+      e.preventDefault();
+      return true;
+    }
+    if (key === ' ' || key === 'Spacebar') {
+      vCineToggle();
+      e.preventDefault();
+      return true;
+    }
+    if (key === '+' || key === '=') { vZoomAt(1.25, viewer.cw / 2, viewer.ch / 2); e.preventDefault(); return true; }
+    if (key === '-' || key === '_') { vZoomAt(1 / 1.25, viewer.cw / 2, viewer.ch / 2); e.preventDefault(); return true; }
+    if (key === '0' || key === 'r' || key === 'R') { vResetView(); e.preventDefault(); return true; }
+    if (key === 'i' || key === 'I') {
+      viewer.invert = !viewer.invert;
+      $('btnInvert').classList.toggle('on', viewer.invert);
+      vDraw();
+      return true;
+    }
+    const tools = { w: 'wl', p: 'pan', z: 'zoom', l: 'length', a: 'angle', e: 'roi' };
+    if (tools[String(key).toLowerCase()]) {
+      vSetTool(tools[String(key).toLowerCase()]);
+      return true;
+    }
+    if (key >= '1' && key <= '6') {
+      vSetTool(['wl', 'pan', 'zoom', 'length', 'angle', 'roi'][parseInt(key, 10) - 1]);
+      return true;
+    }
+    return false;
+  }
+
+  async function openModal(data) {
     const key = data && data.key ? String(data.key) : '';
-    const acc = data && data.acc ? String(data.acc) : '';
     if (!key) return;
     modalKey = key;
-    modalInfo = { key, acc, name: data.name || '', pid: data.pid || '' };
-    const noWatermark = isNoWatermark(data.mod);
+    modalInfo = { key, acc: data.acc || '', name: data.name || '', pid: data.pid || '' };
 
-    $('modalTitle').textContent = [modalInfo.name || '(tanpa nama)', modalInfo.pid ? 'RM ' + modalInfo.pid : '', acc]
+    viewer.key = key;
+    viewer.info = modalInfo;
+    viewer.modality = String(data.mod || '').toUpperCase();
+    viewer.ready = false;
+    viewer.img = null;
+    viewer.iw = 0;
+    viewer.ih = 0;
+    viewer.marks = new Map();
+    viewer.cache = new Map();
+    viewer.zoom = 1;
+    viewer.x = 0;
+    viewer.y = 0;
+    viewer.invert = false;
+    viewer.tone = { brightness: 1, contrast: 1 };
+    viewer.wl = { c: null, w: null, autoC: null, autoW: null };
+    viewer.spacing = null;
+    viewer.draw = null;
+    viewer.angleStage = null;
+    viewer.drag = null;
+    viewer.token += 1;
+    vCineToggle(false);
+    vSetTool('wl');
+    $('vSeries').innerHTML = '';
+    $('vSeries').classList.remove('multi');
+    $('vHudTL').textContent = '';
+    $('vHudTR').textContent = '';
+    $('vHudBL').textContent = '';
+    $('vHudBR').textContent = '';
+    $('vSlider').max = '0';
+    $('vSlider').value = '0';
+    $('vSliceLabel').textContent = '1 / 1';
+    $('vZoomLabel').textContent = '100%';
+    $('vPresetWrap').style.display = 'none';
+    $('btnInvert').classList.remove('on');
+
+    const noWatermark = isNoWatermark(data.mod);
+    $('modalTitle').textContent = [modalInfo.name || '(tanpa nama)', modalInfo.pid ? 'RM ' + modalInfo.pid : '', modalInfo.acc]
       .filter(Boolean).join(' · ');
-    const capText = (noWatermark
-      ? 'Tanpa watermark (citra USG/EKG sudah memuat identitas pasien). Scroll = zoom · geser = pan · '
-      : 'Watermark identitas pasien digambar server. Scroll = zoom · geser = pan · ')
-      + 'dobel klik = fit/200% · F = layar penuh · Esc = tutup.';
-    $('modalCap').textContent = capText;
-    $('modalCap').title = capText + (noWatermark
-      ? ' "Unduh JPG" & "Unduh ZIP (JPG)" = gambar asli tanpa watermark; "ZIP DICOM" = data asli dari Orthanc.'
-      : ' "Unduh JPG" = gambar ber-watermark; "Unduh ZIP (JPG)" = semua JPG study ber-watermark dalam satu folder No. RM;'
-        + ' "ZIP DICOM" = data asli dari Orthanc.');
+    const hint = 'Scroll = pindah slice · kiri tarik = W/L · kanan tarik = zoom · tengah/shift = geser · '
+      + 'dobel klik = fit/200% · Spasi = cine · I = invert · R = reset · F = layar penuh · Esc = tutup.';
+    $('modalCap').textContent = (noWatermark
+      ? 'Tanpa watermark (citra USG/EKG sudah memuat identitas pasien). '
+      : 'Unduhan tetap memakai watermark identitas pasien. ') + hint;
+    $('modalCap').title = hint + ' Ukuran/sudut/ROI disimpan per slice selama jendela ini terbuka.';
 
     const safe = (v) => String(v || '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
     const jpgUrl = basePath + 'studies/' + encodeURIComponent(key) + '/jpg?quality=90'
       + (noWatermark ? '' : '&watermark=1');
-    const jpgName = [safe(modalInfo.name), safe(modalInfo.pid), acc || key].filter(Boolean).join('_') || key;
+    const jpgName = [safe(modalInfo.name), safe(modalInfo.pid), modalInfo.acc || key].filter(Boolean).join('_') || key;
     $('btnDlJpg').href = jpgUrl;
     $('btnDlJpg').setAttribute('download', jpgName + '.jpg');
     $('btnDlZip').href = basePath + 'studies/' + encodeURIComponent(key) + '/zip-jpg?quality=90';
-    $('btnDlZip').setAttribute('download', (safe(modalInfo.pid) || acc || key) + '.zip');
+    $('btnDlZip').setAttribute('download', (safe(modalInfo.pid) || modalInfo.acc || key) + '.zip');
     $('btnDlZipDicom').href = basePath + 'studies/' + encodeURIComponent(key) + '/zip';
-    $('btnDlZipDicom').setAttribute('download', (acc || safe(modalInfo.pid) || key) + '.zip');
+    $('btnDlZipDicom').setAttribute('download', (modalInfo.acc || safe(modalInfo.pid) || key) + '.zip');
 
-    const img = $('modalImg');
-    img.style.display = 'none';
-    img.style.transform = '';
-    zoom.ready = false;
-    zoom.scale = 1;
-    zoomEndPointers();
-    $('modalBody').classList.remove('ready');
-    $('zoomLabel').textContent = '100%';
-    $('modalLoading').style.display = 'grid';
-    $('modalLoading').innerHTML = '<span class="spin"></span> memuat gambar…';
     $('modal').classList.add('open');
+    vShowLoading('memuat daftar gambar…');
+    vResizeCanvas();
 
-    img.onload = () => {
+    try {
+      const list = await api('studies/' + encodeURIComponent(key) + '/images');
       if (modalKey !== key) return;
-      img.style.display = 'block';
-      $('modalLoading').style.display = 'none';
-      zoomReset();
-    };
-    img.onerror = () => {
+      if (!Array.isArray(list) || list.length === 0) throw new Error('Study belum memiliki gambar.');
+      vBuildSeries(list);
+      viewer.ready = true;
+      vSelectSeries(0);
+      vRenderSeriesPanel();
+      vRender(0);
+    } catch (err) {
       if (modalKey !== key) return;
-      $('modalBody').classList.remove('ready');
-      $('modalLoading').style.display = 'grid';
-      $('modalLoading').textContent = 'Gambar tidak dapat dimuat untuk accession ' + acc + '.';
-    };
-    img.src = jpgUrl;
+      vShowLoading('Gagal memuat gambar: ' + err.message);
+    }
   }
 
   function closeModal() {
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    vCineToggle(false);
     $('modal').classList.remove('open');
-    $('modalBody').classList.remove('ready');
-    zoom.ready = false;
-    zoomEndPointers();
+    viewer.ready = false;
+    viewer.img = null;
+    viewer.token += 1;
+    if (viewer.pending) {
+      clearTimeout(viewer.pending);
+      viewer.pending = null;
+    }
     modalKey = '';
     modalInfo = null;
   }
 
   $('btnModalClose').addEventListener('click', closeModal);
 
-  $('btnModalClose').addEventListener('click', closeModal);
-
   function toggleFullscreen() {
-    const viewer = document.querySelector('#modal .viewer');
-    if (!viewer || !viewer.requestFullscreen) return;
+    const viewerEl = document.querySelector('#modal .viewer');
+    if (!viewerEl || !viewerEl.requestFullscreen) return;
     if (document.fullscreenElement) {
       if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
       return;
     }
-    viewer.requestFullscreen().catch(() => {});
+    viewerEl.requestFullscreen().catch(() => {});
   }
 
   $('btnFullscreen').addEventListener('click', toggleFullscreen);
-  document.addEventListener('fullscreenchange', () => {
-    if (zoom.ready) zoomOnResize();
-  });
+
+  function viewerResize() {
+    if (!$('modal').classList.contains('open')) return;
+    vResizeCanvas();
+    if (viewer.ready) vDraw();
+  }
+
+  window.addEventListener('resize', viewerResize);
+  document.addEventListener('fullscreenchange', viewerResize);
 
   $('btnSearch').addEventListener('click', search);
   $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
@@ -2356,36 +3131,8 @@ let pendingClearCallback = false;
     }
     if (!$('modal').classList.contains('open')) return;
     if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); return; }
-    if (!zoom.ready) return;
-    if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1.5); }
-    else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / 1.5); }
-    else if (e.key === '0') { e.preventDefault(); zoomReset(); }
+    vKey(e);
   });
-
-  function zoomOnResize() {
-    if (!zoom.ready) return;
-    const body = $('modalBody');
-    const img = $('modalImg');
-    const cw = body.clientWidth;
-    const ch = body.clientHeight;
-    if (!cw || !ch || !img.naturalWidth) return;
-
-    // saat fit cukup re-center; saat diperbesar pertahankan titik tengah gambar
-    if (zoom.scale <= 1.001 || !zoom.cw || !zoom.ch) {
-      zoomReset();
-      return;
-    }
-
-    const k = zoom.fit * zoom.scale;
-    const u = (zoom.cw / 2 - zoom.x) / k;
-    const v = (zoom.ch / 2 - zoom.y) / k;
-    zoom.fit = zoomFitScale();
-    const k2 = zoom.fit * zoom.scale;
-    zoom.x = cw / 2 - u * k2;
-    zoom.y = ch / 2 - v * k2;
-    zoomApply();
-  }
-  window.addEventListener('resize', zoomOnResize);
 
   /* ---------- boot ---------- */
   async function boot() {

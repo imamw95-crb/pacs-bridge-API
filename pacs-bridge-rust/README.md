@@ -151,7 +151,7 @@ Langkah (dari Windows, password tidak disimpan di repo):
 tar -czf $env:TEMP\pacs-bridge-rust.tar.gz -C C:\laragon\www\PACSPROJEC `
   --exclude=pacs-bridge-rust/target --exclude=pacs-bridge-rust/.env pacs-bridge-rust
 pscp -pw <PASS> $env:TEMP\pacs-bridge-rust.tar.gz pacs@10.4.0.10:/tmp/pacs-bridge-rust.tar.gz
-plink -pw <PASS> pacs@10.4.0.10 "echo '<PASS>' | sudo -S -v && sudo bash /opt/pacs-bridge/deploy/deploy-rust.sh /tmp/pacs-bridge-rust.tar.gz"
+plink -pw <PASS> pacs@10.4.0.10 "echo '<PASS>' | sudo -S -v && sudo tar xzf /tmp/pacs-bridge-rust.tar.gz -C /opt && sudo bash /opt/pacs-bridge-rust/deploy/deploy-rust.sh /tmp/pacs-bridge-rust.tar.gz"
 ```
 
 `deploy-rust.sh` melakukan: backup `/opt/pacs-bridge` → ekstrak source → buat `rust.env`
