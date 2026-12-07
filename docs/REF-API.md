@@ -83,7 +83,7 @@ if ($img !== null) {
 | GET | `/studies/{acc}/png?width=1024` | gambar PNG (bisa resize) |
 | GET | `/studies/{acc}/zip` | ZIP seluruh study (DICOM) |
 | GET | `/studies/{acc}/zip-jpg?quality=90` | ZIP berisi JPG **ber-watermark**, folder = No. RM (`watermark=0` untuk mematikan; modalitas US & ECG selalu tanpa watermark) |
-| GET | `/studies/{acc}/images` | daftar instance/gambar study |
+| GET | `/studies/{acc}/images` | daftar instance/gambar study: `instance_id`, `series_number`, `instance_number`, `window_center`/`window_width`, `pixel_spacing`, `image_orientation` (6 cosinus arah DICOM), `slice_spacing` (mm, dari posisi instance pertama–terakhir; fallback `SpacingBetweenSlices`/`SliceThickness`) — dipakai viewer dashboard (overlay A/P/L/R + MPR) |
 | GET | `/studies/{acc}/expertise` | draf expertise AI terakhir (`data/expertise/{key}.json`; `404` bila belum ada) |
 | POST | `/studies/{acc}/expertise` | buat draf expertise AI (model vision Ollama; body opsional `{"model":"qwen3.5:9b"}`; `503` bila `ollama_enabled=false`) |
 | GET | `/ollama/status` | status server Ollama: `reachable`, `version`, `vision_models`, `model_ready` |

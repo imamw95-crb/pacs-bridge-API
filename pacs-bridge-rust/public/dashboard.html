@@ -206,58 +206,84 @@
   #modal.open, #settings.open, #account.open, #ai.open { display: grid; }
   #modal .viewer {
     width: min(1680px, 98%); height: min(94vh, 1080px); display: flex; flex-direction: column;
-    background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    background: #3a3a3a; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
     box-shadow: 0 18px 40px rgba(16, 24, 40, .25);
   }
   #modal .viewer:fullscreen { width: 100vw; height: 100vh; max-height: none; border-radius: 0; border: 0; }
-  #modal .vh { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+  #modal .vh { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #555; background: #3a3a3a; color: #f2f2f2; }
   #modal .vh .vt { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #modal .vh .vr { display: flex; gap: 6px; }
   #modal .vh button, #modal .vh a {
-    font-size: 12px; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--line-strong);
-    background: #fff; color: var(--text); white-space: nowrap;
+    font-size: 12px; padding: 5px 9px; border-radius: 6px; border: 1px solid #5f5f5f;
+    background: #4a4a4a; color: #ececec; white-space: nowrap;
   }
-  #modal .vh a:hover { text-decoration: none; background: #fff; border-color: var(--accent); color: var(--accent); }
+  #modal .vh a:hover { text-decoration: none; background: #585858; border-color: #8b8b8b; color: #fff; }
+  #modal .vh button:hover { background: #585858; }
   #modal .vb {
-    position: relative; flex: 1 1 auto; min-height: 300px; background: #070b14;
+    position: relative; flex: 1 1 auto; min-height: 300px; background: #3a3a3a;
     display: flex; flex-direction: column; overflow: hidden;
   }
   #modal .vtools {
     display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
-    padding: 6px 8px; background: #0f1a2e; border-bottom: 1px solid #1e2c46;
+    padding: 6px 8px; background: #3a3a3a; border-bottom: 1px solid #555;
   }
-  #modal .vtools .sep, #modal .vfoot .sep { width: 1px; height: 18px; background: #24344f; margin: 0 4px; flex: 0 0 auto; }
+  #modal .vtools .sep, #modal .vfoot .sep { width: 1px; height: 18px; background: #5e5e5e; margin: 0 4px; flex: 0 0 auto; }
   #modal .vtools button, #modal .vtools select,
   #modal .vfoot button, #modal .vfoot input {
-    font-size: 12px; padding: 5px 9px; border-radius: 6px; border: 1px solid #2b3d5c;
-    background: #16233a; color: #dbe4f0; cursor: pointer; white-space: nowrap;
+    font-size: 11.5px; padding: 4px 8px; border-radius: 6px; border: 1px solid #5f5f5f;
+    background: #4a4a4a; color: #ececec; cursor: pointer; white-space: nowrap;
   }
-  #modal .vtools button:hover, #modal .vfoot button:hover { background: #1e304d; }
+  #modal .vtools button:hover, #modal .vfoot button:hover { background: #585858; }
   #modal .vtools button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #modal .vtools label { color: #93a4bd; font-size: 11.5px; display: flex; align-items: center; gap: 5px; }
-  #modal .vtools #vZoomLabel { color: #93a4bd; min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+  #modal .vtools label { color: #b5b5b5; font-size: 11.5px; display: flex; align-items: center; gap: 5px; }
+  #modal .vtools #vZoomLabel { color: #b5b5b5; min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
   #modal .vmain { position: relative; flex: 1 1 auto; display: flex; min-height: 0; }
   #modal .vseries {
-    width: 106px; flex: 0 0 106px; overflow-y: auto; overflow-x: hidden; display: none;
-    background: #0a1322; border-right: 1px solid #1e2c46; padding: 6px;
-    flex-direction: column; gap: 6px;
+    width: 172px; flex: 0 0 172px; overflow-y: auto; overflow-x: hidden; display: flex;
+    background: #3a3a3a; border-right: 1px solid #555; padding: 8px 8px 16px;
+    flex-direction: column; gap: 8px; font-size: 11.5px; color: #e2e2e2;
   }
-  #modal .vseries.multi { display: flex; }
-  #modal .vseries button {
-    padding: 0; border: 1px solid #22304a; border-radius: 6px; background: #111d31;
-    color: #b9c7db; font-size: 11px; text-align: center; cursor: pointer; overflow: hidden;
+  #modal .vseries-head { padding-bottom: 8px; border-bottom: 1px solid #555; line-height: 1.5; }
+  #modal .vseries-head b { display: block; color: #f2f2f2; font-size: 12px; font-weight: 600; }
+  #modal .vseries-head .dim { color: #a9a9a9; }
+  #modal .vseries button.series-item {
+    padding: 0; border: 1px solid #5f5f5f; border-radius: 6px; background: #464646;
+    color: #e2e2e2; font-size: 11px; text-align: left; cursor: pointer; overflow: hidden; display: block;
   }
-  #modal .vseries button.on { border-color: var(--accent); color: #fff; }
-  #modal .vseries img { width: 100%; height: 74px; object-fit: contain; display: block; background: #05080f; }
-  #modal .vseries span { display: block; padding: 3px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #modal .vseries button.series-item.on { border-color: #e8b14a; box-shadow: inset 0 0 0 1px #e8b14a; color: #fff; }
+  #modal .vseries .thumb { position: relative; display: block; background: #1a1a1a; }
+  #modal .vseries img { width: 100%; height: 104px; object-fit: contain; display: block; }
+  #modal .vseries .thumb .badge {
+    position: absolute; right: 3px; bottom: 3px; padding: 0 4px; border-radius: 3px;
+    background: rgba(0, 0, 0, .68); color: #eaeaea; font-size: 10.5px; line-height: 15px;
+  }
+  #modal .vseries .slabel { display: block; padding: 3px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #modal .vorient {
+    position: absolute; inset: 0; pointer-events: none;
+    font: 600 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #e8e8e8; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, .85);
+  }
+  #modal .vorient span { position: absolute; letter-spacing: .5px; }
+  #modal .vorient .o-t { left: 50%; top: 7px; transform: translateX(-50%); }
+  #modal .vorient .o-b { left: 50%; bottom: 7px; transform: translateX(-50%); }
+  #modal .vorient .o-l { left: 22px; top: 50%; transform: translateY(-50%); }
+  #modal .vorient .o-r { right: 9px; top: 50%; transform: translateY(-50%); }
+  #modal .vstack {
+    position: absolute; left: 3px; top: 10%; height: 80%; width: 6px; border-radius: 4px;
+    background: rgba(255, 255, 255, .18); cursor: ns-resize; touch-action: none;
+  }
+  #modal .vstack i {
+    position: absolute; left: -2px; right: -2px; height: 20px; border-radius: 3px;
+    background: #d0d0d0; opacity: .9; pointer-events: none;
+  }
   #modal .vstage {
     position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden;
-    touch-action: none; cursor: crosshair; background: #05080f;
+    touch-action: none; cursor: crosshair; background: #262626;
   }
   #modal .vstage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; }
   #modal .vhud {
     position: absolute; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #dbe4f0; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, .85);
+    color: #e8e8e8; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0, 0, 0, .85);
     pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere;
     width: max-content; max-width: calc(100% - 20px);
   }
@@ -267,25 +293,28 @@
   #modal .vhud-br { right: 10px; bottom: 8px; text-align: right; }
   #modal .vload {
     position: absolute; inset: 0; display: grid; place-items: center; gap: 8px;
-    color: #e2e8f0; font-size: 12.5px; background: rgba(7, 11, 20, .72); padding: 20px; text-align: center;
+    color: #eee; font-size: 12.5px; background: rgba(38, 38, 38, .75); padding: 20px; text-align: center;
   }
   #modal .vfoot {
     display: flex; align-items: center; gap: 8px; padding: 6px 10px;
-    background: #0f1a2e; border-top: 1px solid #1e2c46; color: #b9c7db; font-size: 12px;
+    background: #3a3a3a; border-top: 1px solid #555; color: #e2e2e2; font-size: 12px;
   }
   #modal .vfoot input[type=range] { flex: 1 1 auto; min-width: 80px; padding: 0; accent-color: var(--accent); border: 0; background: transparent; }
   #modal .vfoot input[type=number] { width: 46px; padding: 2px 4px; cursor: text; }
-  #modal .vfoot label { display: flex; align-items: center; gap: 5px; color: #93a4bd; font-size: 11.5px; }
+  #modal .vfoot label { display: flex; align-items: center; gap: 5px; color: #b5b5b5; font-size: 11.5px; }
   #modal .vfoot #vSliceLabel { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
   #modal .cap {
-    padding: 6px 12px; font-size: 11.5px; color: var(--muted); border-top: 1px solid var(--line);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fff;
+    padding: 6px 12px; font-size: 11.5px; color: #ababab; border-top: 1px solid #555;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #3a3a3a;
   }
   @media (max-width: 620px) {
     #modal .vh { flex-wrap: wrap; }
     #modal .vh .vr { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
     #modal .cap { white-space: normal; }
     #modal .viewer { height: 96vh; }
+    #modal .vseries { width: 96px; flex: 0 0 96px; padding: 6px; }
+    #modal .vseries img { height: 60px; }
+    #modal .vseries .slabel, #modal .vseries-head .dim { display: none; }
   }
 
   #ai .card {
@@ -823,6 +852,8 @@
     </div>
     <div class="vb" id="modalBody">
       <div class="vtools" id="vTools">
+        <button type="button" id="btnMpr" title="MPR: tampilan axial + sagittal + coronal dengan crosshair (M)">MPR</button>
+        <span class="sep"></span>
         <button type="button" data-tool="wl" class="on" title="Window/Level: tarik kiri/kanan = kontras, atas/bawah = kecerahan (W)">W/L</button>
         <button type="button" data-tool="pan" title="Geser gambar (P)">Geser</button>
         <button type="button" data-tool="zoom" title="Zoom: tarik atas/bawah (Z)">Zoom</button>
@@ -848,6 +879,13 @@
         <div class="vstage" id="vStage">
           <canvas id="vCanvas"></canvas>
           <canvas id="vCanvasOv" class="vov"></canvas>
+          <div class="vorient" id="vOrient">
+            <span class="o-t" id="vOrientT"></span>
+            <span class="o-b" id="vOrientB"></span>
+            <span class="o-l" id="vOrientL"></span>
+            <span class="o-r" id="vOrientR"></span>
+          </div>
+          <div class="vstack" id="vStackBar" title="Posisi slice"><i id="vStackKnob"></i></div>
           <div class="vhud vhud-tl" id="vHudTL"></div>
           <div class="vhud vhud-tr" id="vHudTR"></div>
           <div class="vhud vhud-bl" id="vHudBL"></div>
@@ -1313,6 +1351,7 @@ let pendingClearCallback = false;
       `data-acc="${esc(acc)}"`,
       `data-name="${esc(pat.PatientName || '')}"`,
       `data-pid="${esc(pat.PatientID || '')}"`,
+      `data-date="${esc(fmtDate(tags.StudyDate, tags.StudyTime))}"`,
       `data-mod="${esc(tags.Modality || '')}"`
     ].join(' ');
     const full = key ? `<button class="primary view-btn" data-view="1" ${viewerData}>Lihat gambar</button>` : '';
@@ -1495,7 +1534,7 @@ let pendingClearCallback = false;
     tool: 'wl', drag: null, draw: null, angleStage: null,
     wl: { c: null, w: null, autoC: null, autoW: null },
     tone: { brightness: 1, contrast: 1 },
-    invert: false, spacing: null,
+    invert: false, spacing: null, orientation: null, sliceSpacing: null,
     marks: new Map(), cache: new Map(), token: 0,
     cineOn: false, cineTimer: null,
     pending: null
@@ -1517,6 +1556,454 @@ let pendingClearCallback = false;
     angle: 'Sudut: tarik sinar pertama, lalu tarik sinar kedua',
     roi: 'ROI: tarik kotak elips untuk rata-rata/min/maks'
   };
+
+  /* ---------- MPR (multi-planar reconstruction) ----------
+     Volume dibangun di browser dari render PNG tiap slice (8-bit, bukan citra
+     diagnostik). Window/level diterapkan ulang lewat LUT, jadi menggeser W/L
+     tidak perlu mengunduh ulang volume. */
+  const MPR_MAX_WIDTH = 256;
+  const MPR_LINE = { a: '#ff4b4b', b: '#ffd93b', c: '#4aa3ff' };
+  const V_COLOR_MODALITIES = ['US', 'ECG', 'ES', 'XA', 'RF'];
+  const mpr = {
+    on: false, building: false, token: 0,
+    vol: null, lut: null, lutKey: '', planeCanvas: {},
+    pos: { x: 0, y: 0, z: 0 }, planes: { a: null, b: null, c: null },
+    rects: null, drag: null
+  };
+
+  function mprAvailable() {
+    const series = viewer.seriesList[viewer.seriesIndex];
+    if (!series || series.slices.length < 3) return false;
+    return V_COLOR_MODALITIES.indexOf(viewer.modality) < 0;
+  }
+
+  function mprRawLoad(slice, width) {
+    const url = basePath + 'instances/' + encodeURIComponent(slice.instance_id) + '/png?width=' + Math.round(width);
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('gambar tidak dapat dimuat'));
+      img.src = url;
+    });
+  }
+
+  async function mprBuild() {
+    const series = viewer.seriesList[viewer.seriesIndex];
+    if (!series) return false;
+    const slices = series.slices;
+    const total = slices.length;
+    const token = ++mpr.token;
+    mpr.building = true;
+    mpr.vol = null;
+    mpr.lut = null;
+    mpr.lutKey = '';
+    mpr.planes = { a: null, b: null, c: null };
+    vShowLoading('menyiapkan volume MPR…');
+
+    const first = await mprRawLoad(slices[0], MPR_MAX_WIDTH).catch(() => null);
+    if (token !== mpr.token) return false;
+    if (!first) {
+      mpr.building = false;
+      vShowLoading('Volume MPR tidak dapat dimuat.');
+      return false;
+    }
+
+    const naturalW = first.naturalWidth || MPR_MAX_WIDTH;
+    const naturalH = first.naturalHeight || naturalW;
+    // Batasi anggaran memori volume (piksel × slice) untuk seri sangat tebal.
+    const cap = total > 800 ? 128 : (total > 300 ? 192 : MPR_MAX_WIDTH);
+    const w = Math.max(32, Math.min(cap, naturalW));
+    const h = Math.max(32, Math.round(w * naturalH / Math.max(1, naturalW)));
+    const scratch = document.createElement('canvas');
+    scratch.width = w;
+    scratch.height = h;
+    const sctx = scratch.getContext('2d', { willReadFrequently: true });
+    const data = new Array(total);
+
+    const grab = (img, index) => {
+      sctx.clearRect(0, 0, w, h);
+      sctx.drawImage(img, 0, 0, w, h);
+      const rgba = sctx.getImageData(0, 0, w, h).data;
+      const gray = new Uint8Array(w * h);
+      for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = rgba[j];
+      data[index] = gray;
+    };
+
+    grab(first, 0);
+    let done = 1;
+    let next = 1;
+    const worker = async () => {
+      while (next < total && token === mpr.token) {
+        const index = next++;
+        const img = await mprRawLoad(slices[index], w).catch(() => null);
+        if (token !== mpr.token) return;
+        if (img) grab(img, index);
+        done += 1;
+        if (done % 5 === 0 || done === total) {
+          vShowLoading('membangun volume MPR ' + done + '/' + total + '…');
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, Math.max(1, total - 1)) }, worker));
+
+    if (token !== mpr.token) return false;
+    mpr.vol = {
+      w, h, n: total, data,
+      baseC: typeof series.wc === 'number' ? series.wc : null,
+      baseW: typeof series.ww === 'number' ? series.ww : null,
+      sliceSpacing: series.sliceSpacing || null
+    };
+    mpr.pos = {
+      x: Math.floor((w - 1) / 2),
+      y: Math.floor((h - 1) / 2),
+      z: vClamp(viewer.index, 0, total - 1)
+    };
+    mpr.building = false;
+    vHideLoading();
+    return true;
+  }
+
+  function mprReset(keepMode) {
+    mpr.token += 1;
+    mpr.vol = null;
+    mpr.lut = null;
+    mpr.lutKey = '';
+    mpr.planes = { a: null, b: null, c: null };
+    mpr.rects = null;
+    mpr.drag = null;
+    mpr.building = false;
+    if (!keepMode) {
+      mpr.on = false;
+      if ($('btnMpr')) $('btnMpr').classList.remove('on');
+      if ($('vStackBar')) $('vStackBar').style.display = '';
+    }
+  }
+
+  /// LUT 8-bit PNG (window dasar DICOM) → window aktif, termasuk invert.
+  function mprLut() {
+    const vol = mpr.vol;
+    const key = [viewer.wl.c, viewer.wl.w, viewer.invert ? 1 : 0].join('|');
+    if (mpr.lut && mpr.lutKey === key) return mpr.lut;
+    const baseC = vol.baseC;
+    const baseW = vol.baseW;
+    const targetC = viewer.wl.c != null ? viewer.wl.c : baseC;
+    const targetW = viewer.wl.w != null && viewer.wl.w > 0 ? viewer.wl.w : baseW;
+    const rewindow = baseC != null && baseW != null && baseW > 0 && targetC != null && targetW > 0;
+    const lut = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) {
+      let out = i;
+      if (rewindow) {
+        const hu = baseC + (i / 255 - 0.5) * baseW;
+        out = Math.round((hu - (targetC - targetW / 2)) / targetW * 255);
+        out = out < 0 ? 0 : (out > 255 ? 255 : out);
+      }
+      lut[i] = viewer.invert ? 255 - out : out;
+    }
+    mpr.lut = lut;
+    mpr.lutKey = key;
+    mpr.planes = { a: null, b: null, c: null };
+    return lut;
+  }
+
+  /// Potongan bidang: `a` = bidang tumpukan, `b` = bidang (baris × slice), `c` = (kolom × slice).
+  function mprPlaneImage(kind) {
+    const vol = mpr.vol;
+    const pos = mpr.pos;
+    const key = kind === 'a' ? 'z' + pos.z : (kind === 'b' ? 'x' + pos.x : 'y' + pos.y);
+    const cached = mpr.planes[kind];
+    if (cached && cached.key === key) return cached.image;
+
+    const lut = mprLut();
+    let iw, ih;
+    if (kind === 'a') {
+      iw = vol.w; ih = vol.h;
+    } else if (kind === 'b') {
+      iw = vol.h; ih = vol.n;
+    } else {
+      iw = vol.w; ih = vol.n;
+    }
+    const image = new ImageData(iw, ih);
+    const px = image.data;
+    if (kind === 'a') {
+      const plane = vol.data[pos.z];
+      for (let i = 0; i < iw * ih; i++) {
+        const value = plane ? lut[plane[i]] : 0;
+        const o = i * 4;
+        px[o] = px[o + 1] = px[o + 2] = value;
+        px[o + 3] = 255;
+      }
+    } else {
+      px.fill(0);
+      for (let z = 0; z < vol.n; z++) {
+        const plane = vol.data[z];
+        if (!plane) continue;
+        // slice 0 (inferior) digambar di bagian bawah
+        const row = (vol.n - 1 - z) * iw * 4;
+        if (kind === 'b') {
+          for (let y = 0; y < vol.h; y++) {
+            const value = lut[plane[y * vol.w + pos.x]];
+            const o = row + y * 4;
+            px[o] = px[o + 1] = px[o + 2] = value;
+            px[o + 3] = 255;
+          }
+        } else {
+          const base = pos.y * vol.w;
+          for (let x = 0; x < vol.w; x++) {
+            const value = lut[plane[base + x]];
+            const o = row + x * 4;
+            px[o] = px[o + 1] = px[o + 2] = value;
+            px[o + 3] = 255;
+          }
+        }
+      }
+    }
+
+    mpr.planes[kind] = { key, image };
+    return image;
+  }
+
+  function mprBlit(kind, image) {
+    let canvas = mpr.planeCanvas[kind];
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      mpr.planeCanvas[kind] = canvas;
+    }
+    if (canvas.width !== image.width || canvas.height !== image.height) {
+      canvas.width = image.width;
+      canvas.height = image.height;
+    }
+    canvas.getContext('2d').putImageData(image, 0, 0);
+    return canvas;
+  }
+
+  function mprSpacing() {
+    const raw = Array.isArray(viewer.spacing) && viewer.spacing.length === 2 ? viewer.spacing : [1, 1];
+    const row = raw[0] > 0 ? raw[0] : 1;
+    const col = raw[1] > 0 ? raw[1] : row;
+    const slice = mpr.vol && mpr.vol.sliceSpacing > 0 ? mpr.vol.sliceSpacing : col;
+    return { row, col, slice };
+  }
+
+  function mprLayout() {
+    const gap = 2;
+    const splitX = Math.round(viewer.cw * 0.52);
+    const splitY = Math.round((viewer.ch - gap) / 2);
+    return {
+      a: { x: 0, y: 0, w: splitX - gap, h: viewer.ch },
+      b: { x: splitX, y: 0, w: viewer.cw - splitX, h: splitY },
+      c: { x: splitX, y: splitY + gap, w: viewer.cw - splitX, h: viewer.ch - splitY - gap }
+    };
+  }
+
+  /// Skala bidang agar aspek fisik (mm) benar: pixel spacing & jarak slice.
+  function mprBox(rect, physW, physH) {
+    const scale = Math.min(rect.w / Math.max(1e-6, physW), rect.h / Math.max(1e-6, physH));
+    const w = physW * scale;
+    const h = physH * scale;
+    return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h };
+  }
+
+  function mprBoxes() {
+    const vol = mpr.vol;
+    const sp = mprSpacing();
+    const rects = mpr.rects || mprLayout();
+    return {
+      a: mprBox(rects.a, vol.w * sp.col, vol.h * sp.row),
+      b: mprBox(rects.b, vol.h * sp.row, vol.n * sp.slice),
+      c: mprBox(rects.c, vol.w * sp.col, vol.n * sp.slice)
+    };
+  }
+
+  /// Huruf orientasi pasien dari vektor arah DICOM (LPS: +x kiri, +y posterior, +z kepala).
+  const V_AXIS = [[0, 'L', 'R'], [1, 'P', 'A'], [2, 'H', 'F']];
+  function vAxisLetters(vec) {
+    const parts = V_AXIS
+      .map(([axis, positive, negative]) => ({ size: Math.abs(vec[axis]), letter: vec[axis] >= 0 ? positive : negative }))
+      .filter((part) => part.size > 0.3)
+      .sort((a, b) => b.size - a.size);
+    return parts.slice(0, 2).map((part) => part.letter).join('');
+  }
+
+  const vNeg = (vec) => [-vec[0], -vec[1], -vec[2]];
+
+  /// Vektor sumbu gambar; fallback axial standar bila IOP tidak tersedia.
+  function vOrientationVectors() {
+    const o = viewer.orientation;
+    if (Array.isArray(o) && o.length === 6) {
+      const row = [o[0], o[1], o[2]];
+      const col = [o[3], o[4], o[5]];
+      return {
+        row,
+        col,
+        normal: [
+          row[1] * col[2] - row[2] * col[1],
+          row[2] * col[0] - row[0] * col[2],
+          row[0] * col[1] - row[1] * col[0]
+        ]
+      };
+    }
+    return { row: [1, 0, 0], col: [0, 1, 0], normal: [0, 0, 1] };
+  }
+
+  function vPlaneName(normal) {
+    const axis = Math.abs(normal[0]) > Math.abs(normal[1])
+      ? (Math.abs(normal[0]) > Math.abs(normal[2]) ? 'SAGITAL' : 'AXIAL')
+      : (Math.abs(normal[1]) > Math.abs(normal[2]) ? 'KORONAL' : 'AXIAL');
+    return axis;
+  }
+
+  function mprDraw() {
+    if (!mpr.vol) return;
+    const canvas = $('vCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(viewer.dpr, 0, 0, viewer.dpr, 0, 0);
+    ctx.fillStyle = '#262626';
+    ctx.fillRect(0, 0, viewer.cw, viewer.ch);
+
+    const vol = mpr.vol;
+    const pos = mpr.pos;
+    const rects = mprLayout();
+    mpr.rects = rects;
+    const boxes = mprBoxes();
+    const outer = vOrientationVectors();
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    [boxes.a, boxes.b, boxes.c].forEach((box) => {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+    });
+    ctx.drawImage(mprBlit('a', mprPlaneImage('a')), boxes.a.x, boxes.a.y, boxes.a.w, boxes.a.h);
+    ctx.drawImage(mprBlit('b', mprPlaneImage('b')), boxes.b.x, boxes.b.y, boxes.b.w, boxes.b.h);
+    ctx.drawImage(mprBlit('c', mprPlaneImage('c')), boxes.c.x, boxes.c.y, boxes.c.w, boxes.c.h);
+
+    const lineX = (box, count, index, color) => {
+      const x = box.x + (index + 0.5) / count * box.w;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, box.y);
+      ctx.lineTo(x, box.y + box.h);
+      ctx.stroke();
+    };
+    const lineY = (box, count, index, color) => {
+      const y = box.y + (index + 0.5) / count * box.h;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(box.x, y);
+      ctx.lineTo(box.x + box.w, y);
+      ctx.stroke();
+    };
+
+    ctx.lineWidth = 1;
+    const sliceRow = vol.n - 1 - pos.z;
+    lineX(boxes.a, vol.w, pos.x, MPR_LINE.c);
+    lineY(boxes.a, vol.h, pos.y, MPR_LINE.b);
+    lineX(boxes.b, vol.h, pos.y, MPR_LINE.b);
+    lineY(boxes.b, vol.n, sliceRow, MPR_LINE.a);
+    lineX(boxes.c, vol.w, pos.x, MPR_LINE.c);
+    lineY(boxes.c, vol.n, sliceRow, MPR_LINE.a);
+
+    // label bidang + orientasi tiap panel
+    ctx.textBaseline = 'top';
+    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#cfcfcf';
+    ctx.fillText(vPlaneName(outer.normal), boxes.a.x + 6, boxes.a.y + 6);
+    ctx.fillText(vPlaneName(outer.row), boxes.b.x + 6, boxes.b.y + 6);
+    ctx.fillText(vPlaneName(outer.col), boxes.c.x + 6, boxes.c.y + 6);
+
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#a8a8a8';
+    const edge = (box, letter, side) => {
+      if (!letter) return;
+      if (side === 't') ctx.fillText(letter, box.x + box.w / 2 - 4, box.y + 4);
+      else if (side === 'b') ctx.fillText(letter, box.x + box.w / 2 - 4, box.y + box.h - 13);
+      else if (side === 'l') ctx.fillText(letter, box.x + 4, box.y + box.h / 2 - 5);
+      else ctx.fillText(letter, box.x + box.w - 14, box.y + box.h / 2 - 5);
+    };
+    edge(rects.a, vAxisLetters(vNeg(outer.col)), 't');
+    edge(rects.a, vAxisLetters(outer.col), 'b');
+    edge(rects.a, vAxisLetters(vNeg(outer.row)), 'l');
+    edge(rects.a, vAxisLetters(outer.row), 'r');
+    edge(rects.b, vAxisLetters(outer.normal), 't');
+    edge(rects.b, vAxisLetters(vNeg(outer.normal)), 'b');
+    edge(rects.b, vAxisLetters(outer.col), 'r');
+    edge(rects.b, vAxisLetters(vNeg(outer.col)), 'l');
+    edge(rects.c, vAxisLetters(outer.normal), 't');
+    edge(rects.c, vAxisLetters(vNeg(outer.normal)), 'b');
+    edge(rects.c, vAxisLetters(outer.row), 'r');
+    edge(rects.c, vAxisLetters(vNeg(outer.row)), 'l');
+
+    const wl = (viewer.wl.c != null && viewer.wl.w != null)
+      ? 'WL: ' + vRound(viewer.wl.c) + ' WW: ' + vRound(viewer.wl.w)
+      : 'W/L otomatis';
+    ctx.fillStyle = '#e8e8e8';
+    ctx.fillText(wl, boxes.a.x + 6, boxes.a.y + boxes.a.h - 15);
+    ctx.fillText('Im: ' + (pos.z + 1) + '/' + vol.n, boxes.a.x + boxes.a.w - 74, boxes.a.y + 6);
+    ctx.fillText('M ' + (pos.x + 1) + ' · ' + (pos.y + 1), boxes.a.x + boxes.a.w - 74, boxes.a.y + boxes.a.h - 15);
+
+    vUpdateHud();
+  }
+
+  function mprPaneAt(sx, sy) {
+    const rects = mpr.rects;
+    if (!rects) return null;
+    if (sx < rects.b.x) return sx < rects.a.w ? 'a' : null;
+    return sy < rects.b.y + rects.b.h ? 'b' : 'c';
+  }
+
+  function mprSetFromPointer(pane, sx, sy) {
+    const vol = mpr.vol;
+    if (!vol) return;
+    const box = mprBoxes()[pane];
+    const fx = vClamp((sx - box.x) / Math.max(1, box.w), 0, 0.9999);
+    const fy = vClamp((sy - box.y) / Math.max(1, box.h), 0, 0.9999);
+    if (pane === 'a') {
+      mpr.pos.x = Math.floor(fx * vol.w);
+      mpr.pos.y = Math.floor(fy * vol.h);
+    } else if (pane === 'b') {
+      mpr.pos.y = Math.floor(fx * vol.h);
+      mpr.pos.z = vClamp(vol.n - 1 - Math.floor(fy * vol.n), 0, vol.n - 1);
+    } else {
+      mpr.pos.x = Math.floor(fx * vol.w);
+      mpr.pos.z = vClamp(vol.n - 1 - Math.floor(fy * vol.n), 0, vol.n - 1);
+    }
+    viewer.index = mpr.pos.z;
+    $('vSlider').value = String(viewer.index);
+    mprDraw();
+  }
+
+  async function mprToggle(force) {
+    const want = force === undefined ? !mpr.on : !!force;
+    if (!want) {
+      mpr.on = false;
+      mpr.drag = null;
+      $('btnMpr').classList.remove('on');
+      $('vStackBar').style.display = '';
+      if (viewer.ready && viewer.img) vDraw();
+      else if (viewer.ready) vRender(0);
+      return;
+    }
+    if (!mprAvailable()) {
+      toast('MPR butuh seri grayscale dengan lebih dari 2 slice.');
+      return;
+    }
+    mpr.on = true;
+    $('btnMpr').classList.add('on');
+    $('vStackBar').style.display = 'none';
+    vCineToggle(false);
+    if (!mpr.vol) {
+      const ready = await mprBuild();
+      if (!ready) {
+        mprReset(false);
+        if (viewer.ready) vRender(0);
+        return;
+      }
+    }
+    if (!mpr.on) return;
+    mpr.pos.z = vClamp(viewer.index, 0, mpr.vol.n - 1);
+    mprDraw();
+  }
 
   const vClamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const vRound = (v) => Math.round(v * 10) / 10;
@@ -1599,10 +2086,14 @@ let pendingClearCallback = false;
 
   function vDraw() {
     if (!viewer.ready) return;
+    if (mpr.on && mpr.vol) {
+      mprDraw();
+      return;
+    }
     const canvas = $('vCanvas');
     const ctx = canvas.getContext('2d');
     ctx.setTransform(viewer.dpr, 0, 0, viewer.dpr, 0, 0);
-    ctx.fillStyle = '#05080f';
+    ctx.fillStyle = '#262626';
     ctx.fillRect(0, 0, viewer.cw, viewer.ch);
     if (viewer.img && viewer.iw && viewer.ih) {
       viewer.fit = Math.min(viewer.cw / viewer.iw, viewer.ch / viewer.ih) || 1;
@@ -1636,7 +2127,7 @@ let pendingClearCallback = false;
   function vTag(ctx, x, y, text) {
     if (!text) return;
     const width = ctx.measureText(text).width;
-    ctx.fillStyle = 'rgba(7, 11, 20, .8)';
+    ctx.fillStyle = 'rgba(0, 0, 0, .7)';
     ctx.fillRect(x - 3, y - 15, width + 6, 17);
     ctx.fillStyle = '#ffd54a';
     ctx.fillText(text, x, y - 2);
@@ -1707,26 +2198,55 @@ let pendingClearCallback = false;
   function vUpdateHud() {
     const info = viewer.info || {};
     const series = viewer.seriesList[viewer.seriesIndex] || {};
-    const slice = viewer.slices[viewer.index] || {};
     const total = viewer.slices.length || 1;
+    const vec = vOrientationVectors();
 
-    $('vHudTL').textContent = [info.name || '(tanpa nama)', info.pid ? 'RM ' + info.pid : '', info.acc || '']
-      .filter(Boolean).join('\n');
+    // Huruf orientasi A/P/L/R (gaya RadiAnt) hanya untuk tampilan slice tunggal.
+    ['vHudTL', 'vHudTR', 'vHudBL', 'vHudBR'].forEach((id) => { $(id).style.display = mpr.on ? 'none' : ''; });
+    $('vOrient').style.display = mpr.on ? 'none' : '';
+    if (!mpr.on) {
+      $('vOrientT').textContent = vAxisLetters(vNeg(vec.col));
+      $('vOrientB').textContent = vAxisLetters(vec.col);
+      $('vOrientL').textContent = vAxisLetters(vNeg(vec.row));
+      $('vOrientR').textContent = vAxisLetters(vec.row);
+    }
+
+    $('vHudTL').textContent = [
+      info.name || '(tanpa nama)',
+      info.date || '',
+      'Se: ' + (series.number || '1')
+    ].filter(Boolean).join('\n');
     $('vHudTR').textContent = [
-      [viewer.modality, 'S' + (series.number || '1'), series.description].filter(Boolean).join(' · '),
-      'Slice ' + (viewer.index + 1) + ' / ' + total,
-      slice.instance_number ? '#' + slice.instance_number : ''
+      series.description || '',
+      'Im: ' + (viewer.index + 1) + ' / ' + total
     ].filter(Boolean).join('\n');
 
     const wlText = (viewer.wl.c != null && viewer.wl.w != null)
-      ? 'W ' + vRound(viewer.wl.w) + '  L ' + vRound(viewer.wl.c)
+      ? 'WL: ' + vRound(viewer.wl.c) + '  WW: ' + vRound(viewer.wl.w)
       : 'Window otomatis · kecerahan ' + viewer.tone.brightness.toFixed(2) + ' · kontras ' + viewer.tone.contrast.toFixed(2);
-    $('vHudBL').textContent = wlText + '\nZoom ' + Math.round(viewer.zoom * 100) + '%' + (viewer.invert ? ' · invert' : '');
-    $('vHudBR').textContent = viewer.cineOn
-      ? '▶ cine ' + vCineFps() + ' fps'
-      : (V_TOOL_HINTS[viewer.tool] || '');
+    const thick = viewer.sliceSpacing ? 'T: ' + vRound(viewer.sliceSpacing) + ' mm' : '';
+    $('vHudBL').textContent = [wlText, thick].filter(Boolean).join('\n');
+    $('vHudBR').textContent = [
+      viewer.cineOn ? '▶ cine ' + vCineFps() + ' fps' : '',
+      Math.round(viewer.zoom * 100) + '%',
+      viewer.invert ? 'invert' : ''
+    ].filter(Boolean).join('\n');
+
     $('vZoomLabel').textContent = Math.round(viewer.zoom * 100) + '%';
     $('vSliceLabel').textContent = (viewer.index + 1) + ' / ' + total;
+    vUpdateStackBar();
+  }
+
+  function vUpdateStackBar() {
+    const bar = $('vStackBar');
+    const knob = $('vStackKnob');
+    if (!bar || !knob) return;
+    const total = viewer.slices.length || 1;
+    bar.style.display = mpr.on || total < 2 ? 'none' : '';
+    const height = Math.max(1, bar.clientHeight);
+    const knobH = 20;
+    const pos = total > 1 ? viewer.index / (total - 1) : 0;
+    knob.style.top = Math.round(pos * Math.max(0, height - knobH)) + 'px';
   }
 
   function vRender(width) {
@@ -1782,6 +2302,14 @@ let pendingClearCallback = false;
     const total = viewer.slices.length;
     if (!total) return;
     const next = ((index % total) + total) % total;
+    if (mpr.on && mpr.vol) {
+      viewer.index = next;
+      mpr.pos.z = next;
+      viewer.draw = null;
+      $('vSlider').value = String(next);
+      mprDraw();
+      return;
+    }
     if (next === viewer.index && viewer.img) return;
     viewer.index = next;
     viewer.draw = null;
@@ -1924,6 +2452,10 @@ let pendingClearCallback = false;
       const base = Math.max(20, viewer.wl.autoW);
       viewer.wl.w = Math.max(1, drag.wlW + dx * base / 220);
       viewer.wl.c = drag.wlC + dy * base / 220;
+      if (mpr.on) {
+        mprDraw();
+        return;
+      }
       vDraw();
       vScheduleRender(150);
     } else {
@@ -1995,7 +2527,9 @@ let pendingClearCallback = false;
         slices: rows,
         wc: typeof first.window_center === 'number' ? first.window_center : null,
         ww: typeof first.window_width === 'number' ? first.window_width : null,
-        spacing: Array.isArray(first.pixel_spacing) && first.pixel_spacing.length === 2 ? first.pixel_spacing : null
+        spacing: Array.isArray(first.pixel_spacing) && first.pixel_spacing.length === 2 ? first.pixel_spacing : null,
+        orientation: Array.isArray(first.image_orientation) && first.image_orientation.length === 6 ? first.image_orientation : null,
+        sliceSpacing: typeof first.slice_spacing === 'number' && first.slice_spacing > 0 ? first.slice_spacing : null
       };
     }).sort((a, b) => (parseFloat(a.number) || 0) - (parseFloat(b.number) || 0));
   }
@@ -2021,7 +2555,8 @@ let pendingClearCallback = false;
     const toneOnly = isNoWatermark(viewer.modality);
     viewer.seriesIndex = index;
     viewer.slices = series.slices;
-    viewer.index = 0;
+    // Buka di slice tengah: slice pertama tumpukan CT biasanya kosong (puncak kepala).
+    viewer.index = Math.floor(Math.max(0, series.slices.length - 1) / 2);
     viewer.img = null;
     viewer.iw = 0;
     viewer.ih = 0;
@@ -2032,6 +2567,9 @@ let pendingClearCallback = false;
       autoW: toneOnly ? null : series.ww
     };
     viewer.spacing = series.spacing;
+    viewer.orientation = series.orientation;
+    viewer.sliceSpacing = series.sliceSpacing;
+    mprReset(true);
     viewer.tone = { brightness: 1, contrast: 1 };
     viewer.zoom = 1;
     viewer.x = 0;
@@ -2039,28 +2577,29 @@ let pendingClearCallback = false;
     viewer.draw = null;
     viewer.angleStage = null;
     $('vSlider').max = String(Math.max(0, viewer.slices.length - 1));
-    $('vSlider').value = '0';
+    $('vSlider').value = String(viewer.index);
     vFillPresets();
     vUpdateHud();
   }
 
   function vRenderSeriesPanel() {
     const box = $('vSeries');
-    const multi = viewer.seriesList.length > 1;
-    box.classList.toggle('multi', multi);
-    if (!multi) {
-      box.innerHTML = '';
-      return;
-    }
-    box.innerHTML = viewer.seriesList.map((series, i) => {
-      const first = series.slices[0];
-      const thumb = first
-        ? '<img src="' + basePath + 'instances/' + encodeURIComponent(first.instance_id) + '/png?width=120" alt="">'
+    const info = viewer.info || {};
+    const head = '<div class="vseries-head"><b>' + esc(info.name || '(tanpa nama)') + '</b>'
+      + (info.date ? '<span class="dim">' + esc(info.date) + '</span>' : '')
+      + '<div class="dim">C: ' + viewer.seriesList.length + ' series</div></div>';
+    const items = viewer.seriesList.map((series, i) => {
+      const pick = series.slices[Math.floor(series.slices.length / 2)] || series.slices[0];
+      const thumb = pick
+        ? '<img src="' + basePath + 'instances/' + encodeURIComponent(pick.instance_id) + '/png?width=140" alt="" loading="lazy">'
         : '';
-      const label = 'S' + series.number + (series.description ? ' · ' + series.description : '') + ' (' + series.slices.length + ')';
-      return '<button type="button" data-series="' + i + '" class="' + (i === viewer.seriesIndex ? 'on' : '') + '" title="' + esc(label) + '">'
-        + thumb + '<span>' + esc(label) + '</span></button>';
+      const label = 'Se: ' + series.number + (series.description ? ' · ' + series.description : '');
+      return '<button type="button" class="series-item' + (i === viewer.seriesIndex ? ' on' : '') + '" data-series="' + i + '"'
+        + ' title="' + esc(label + ' (' + series.slices.length + ' slice)') + '">'
+        + '<span class="thumb">' + thumb + '<span class="badge">' + series.slices.length + '</span></span>'
+        + '<span class="slabel">' + esc(label) + '</span></button>';
     }).join('');
+    box.innerHTML = head + items;
   }
 
   function vResetView() {
@@ -2092,6 +2631,24 @@ let pendingClearCallback = false;
 
     stage.addEventListener('pointerdown', (e) => {
       if (!viewer.ready) return;
+      if (mpr.on) {
+        const rect = stage.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        if (e.button === 2 || e.shiftKey) {
+          mpr.drag = { mode: 'wl', id: e.pointerId, sx, sy, wlC: viewer.wl.c, wlW: viewer.wl.w };
+        } else {
+          const pane = mprPaneAt(sx, sy);
+          if (!pane) return;
+          mpr.drag = { mode: 'cross', id: e.pointerId, pane };
+          mprSetFromPointer(pane, sx, sy);
+        }
+        if (stage.setPointerCapture) {
+          try { stage.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+        }
+        e.preventDefault();
+        return;
+      }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) {
         pinch = { dist: pinchDistance() };
@@ -2128,6 +2685,16 @@ let pendingClearCallback = false;
     });
 
     stage.addEventListener('pointermove', (e) => {
+      if (mpr.on) {
+        const drag = mpr.drag;
+        if (!drag) return;
+        const rect = stage.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        if (drag.mode === 'wl') vApplyWindow(drag, sx - drag.sx, sy - drag.sy);
+        else mprSetFromPointer(drag.pane, sx, sy);
+        return;
+      }
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch && pointers.size === 2) {
         const dist = pinchDistance();
@@ -2169,6 +2736,12 @@ let pendingClearCallback = false;
     });
 
     function finish(e) {
+      if (mpr.on) {
+        mpr.drag = null;
+        pointers.clear();
+        pinch = null;
+        return;
+      }
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = null;
       const drag = viewer.drag;
@@ -2203,7 +2776,7 @@ let pendingClearCallback = false;
         vZoomAt(Math.exp(-dy * 0.002), e.clientX - rect.left, e.clientY - rect.top);
       } else if (viewer.slices.length > 1) {
         vGoTo(viewer.index + (dy > 0 ? 1 : -1));
-      } else {
+      } else if (!mpr.on) {
         const rect = stage.getBoundingClientRect();
         vZoomAt(Math.exp(-dy * 0.002), e.clientX - rect.left, e.clientY - rect.top);
       }
@@ -2211,6 +2784,7 @@ let pendingClearCallback = false;
 
     stage.addEventListener('dblclick', (e) => {
       if (!viewer.ready) return;
+      if (mpr.on) return;
       if (viewer.zoom > 1.001) {
         vFitView();
       } else {
@@ -2229,7 +2803,8 @@ let pendingClearCallback = false;
       if (!btn) return;
       vSelectSeries(parseInt(btn.dataset.series, 10) || 0);
       vRenderSeriesPanel();
-      vFlushRender();
+      if (mpr.on) mprToggle(true);
+      else vFlushRender();
     });
 
     $('btnInvert').addEventListener('click', () => {
@@ -2247,6 +2822,30 @@ let pendingClearCallback = false;
       viewer.angleStage = null;
       vDrawMarks();
     });
+    $('btnMpr').addEventListener('click', () => mprToggle());
+
+    const stackBar = $('vStackBar');
+    const stackSeek = (e) => {
+      const total = viewer.slices.length;
+      if (!total) return;
+      const rect = stackBar.getBoundingClientRect();
+      const ratio = vClamp((e.clientY - rect.top) / Math.max(1, rect.height), 0, 1);
+      vGoTo(Math.round(ratio * (total - 1)));
+    };
+    stackBar.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (stackBar.setPointerCapture) {
+        try { stackBar.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+      }
+      stackSeek(e);
+    });
+    stackBar.addEventListener('pointermove', (e) => {
+      if (!e.buttons) return;
+      e.stopPropagation();
+      stackSeek(e);
+    });
+
     $('btnPrevSlice').addEventListener('click', () => vGoTo(viewer.index - 1));
     $('btnNextSlice').addEventListener('click', () => vGoTo(viewer.index + 1));
     $('vSlider').addEventListener('input', () => vGoTo(parseInt($('vSlider').value, 10) || 0));
@@ -2301,6 +2900,11 @@ let pendingClearCallback = false;
       vDraw();
       return true;
     }
+    if (key === 'm' || key === 'M') {
+      mprToggle();
+      e.preventDefault();
+      return true;
+    }
     const tools = { w: 'wl', p: 'pan', z: 'zoom', l: 'length', a: 'angle', e: 'roi' };
     if (tools[String(key).toLowerCase()]) {
       vSetTool(tools[String(key).toLowerCase()]);
@@ -2317,12 +2921,13 @@ let pendingClearCallback = false;
     const key = data && data.key ? String(data.key) : '';
     if (!key) return;
     modalKey = key;
-    modalInfo = { key, acc: data.acc || '', name: data.name || '', pid: data.pid || '' };
+    modalInfo = { key, acc: data.acc || '', name: data.name || '', pid: data.pid || '', date: data.date || '' };
 
     viewer.key = key;
     viewer.info = modalInfo;
     viewer.modality = String(data.mod || '').toUpperCase();
     viewer.ready = false;
+    mprReset(false);
     viewer.img = null;
     viewer.iw = 0;
     viewer.ih = 0;
@@ -2335,6 +2940,8 @@ let pendingClearCallback = false;
     viewer.tone = { brightness: 1, contrast: 1 };
     viewer.wl = { c: null, w: null, autoC: null, autoW: null };
     viewer.spacing = null;
+    viewer.orientation = null;
+    viewer.sliceSpacing = null;
     viewer.draw = null;
     viewer.angleStage = null;
     viewer.drag = null;
@@ -2342,7 +2949,8 @@ let pendingClearCallback = false;
     vCineToggle(false);
     vSetTool('wl');
     $('vSeries').innerHTML = '';
-    $('vSeries').classList.remove('multi');
+    ['vOrientT', 'vOrientB', 'vOrientL', 'vOrientR'].forEach((id) => { $(id).textContent = ''; });
+    $('vOrient').style.display = '';
     $('vHudTL').textContent = '';
     $('vHudTR').textContent = '';
     $('vHudBL').textContent = '';
@@ -2358,7 +2966,7 @@ let pendingClearCallback = false;
     $('modalTitle').textContent = [modalInfo.name || '(tanpa nama)', modalInfo.pid ? 'RM ' + modalInfo.pid : '', modalInfo.acc]
       .filter(Boolean).join(' · ');
     const hint = 'Scroll = pindah slice · kiri tarik = W/L · kanan tarik = zoom · tengah/shift = geser · '
-      + 'dobel klik = fit/200% · Spasi = cine · I = invert · R = reset · F = layar penuh · Esc = tutup.';
+      + 'dobel klik = fit/200% · Spasi = cine · M = MPR (crosshair, kanan tarik = W/L) · I = invert · R = reset · F = layar penuh · Esc = tutup.';
     $('modalCap').textContent = (noWatermark
       ? 'Tanpa watermark (citra USG/EKG sudah memuat identitas pasien). '
       : 'Unduhan tetap memakai watermark identitas pasien. ') + hint;
@@ -2385,7 +2993,12 @@ let pendingClearCallback = false;
       if (!Array.isArray(list) || list.length === 0) throw new Error('Study belum memiliki gambar.');
       vBuildSeries(list);
       viewer.ready = true;
-      vSelectSeries(0);
+      // RadiAnt memilih seri terbesar (biasanya seri utama, bukan topogram).
+      let best = 0;
+      viewer.seriesList.forEach((s, i) => {
+        if (s.slices.length > viewer.seriesList[best].slices.length) best = i;
+      });
+      vSelectSeries(best);
       vRenderSeriesPanel();
       vRender(0);
     } catch (err) {
@@ -2397,6 +3010,7 @@ let pendingClearCallback = false;
   function closeModal() {
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     vCineToggle(false);
+    mprReset(false);
     $('modal').classList.remove('open');
     viewer.ready = false;
     viewer.img = null;

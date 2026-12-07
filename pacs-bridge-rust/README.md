@@ -179,6 +179,12 @@ Catatan:
   (timeline status order tetap memakai event `worklist.create`/`worklist.delete`).
 - **JSON**: tidak di-pretty-print (PHP memakai `JSON_PRETTY_PRINT`); struktur dan kunci sama.
 - **`CLIENT IP`** pada `setting.txt` tidak dipakai server (hanya relevan untuk aplikasi client).
+- **Viewer dashboard**: tampilan slice tunggal dibuat seperti RadiAnt DICOM Viewer (panel seri di
+  kiri, overlay sudut nama/tanggal/`Se:`/`Im:`/`WL-WW`/ketebalan, huruf orientasi A/P/L/R dari
+  `ImageOrientationPatient`), plus **MPR 3-panel** (bidang tumpukan + dua bidang tegak lurus,
+  crosshair sinkron, klik/drag untuk pindah koordinat, W/L real-time lewat LUT). Volume MPR
+  dibangun **di browser** dari render PNG slice (`?width=256`) — 8-bit, untuk pratinjau, bukan
+  citra diagnostik; tombol `MPR` atau tombol `M`.
 
 ## Verifikasi yang sudah dijalankan
 

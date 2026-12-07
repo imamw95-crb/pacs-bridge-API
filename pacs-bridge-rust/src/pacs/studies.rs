@@ -819,10 +819,16 @@ impl StudyService {
                 .and_then(|tags| tags.get("SeriesDescription"))
                 .map(|value| text_of(Some(value)))
                 .unwrap_or_default();
-            let instance_ids = array_of_strings(series.get("Instances"));
-            let viewer = self.series_viewer_info(instance_ids.first()).await;
+            let instances = self.series_instances(&series).await;
+            let viewer = self
+                .series_viewer_info(
+                    instances.first().map(|(id, _)| id.as_str()),
+                    instances.last().map(|(id, _)| id.as_str()),
+                    instances.len(),
+                )
+                .await;
 
-            for (instance_id, instance_no) in self.series_instances(&series).await {
+            for (instance_id, instance_no) in instances {
                 out.push(serde_json::json!({
                     "instance_id": instance_id,
                     "series_id": series_id,
@@ -830,9 +836,12 @@ impl StudyService {
                     "series_description": description,
                     "instance_number": instance_no,
                     // Metadata viewer: W/L awal sesuai DICOM + ukuran mm.
-                    "window_center": viewer.0,
-                    "window_width": viewer.1,
-                    "pixel_spacing": viewer.2,
+                    "window_center": viewer.window_center,
+                    "window_width": viewer.window_width,
+                    "pixel_spacing": viewer.pixel_spacing,
+                    // Orientasi pasien + jarak antar-slice untuk label A/P/L/R dan MPR.
+                    "image_orientation": viewer.orientation,
+                    "slice_spacing": viewer.slice_spacing,
                 }));
             }
         }
@@ -906,24 +915,71 @@ impl StudyService {
         out
     }
 
-    /// Window/level + pixel spacing dari instance pertama satu seri (metadata viewer).
+    /// Metadata viewer satu seri: W/L awal, ukuran piksel, orientasi, jarak antar-slice.
+    ///
+    /// `slice_spacing` dihitung dari jarak posisi instance pertama & terakhir dibagi
+    /// jumlah slice (mm), dengan fallback tag `SpacingBetweenSlices`/`SliceThickness`.
     async fn series_viewer_info(
         &self,
-        instance_id: Option<&String>,
-    ) -> (Option<f64>, Option<f64>, Option<[f64; 2]>) {
-        let Some(instance_id) = instance_id else {
-            return (None, None, None);
+        first: Option<&str>,
+        last: Option<&str>,
+        count: usize,
+    ) -> ViewerMeta {
+        let mut meta = ViewerMeta::default();
+        let Some(first) = first else {
+            return meta;
         };
-        let path = format!("/instances/{}/tags?simplify", encode(instance_id));
+        let path = format!("/instances/{}/tags?simplify", encode(first));
         let Ok(tags) = self.client.json("GET", &path, None).await else {
-            return (None, None, None);
+            return meta;
         };
 
-        (
-            tags.get("WindowCenter").and_then(first_number),
-            tags.get("WindowWidth").and_then(first_number),
-            tags.get("PixelSpacing").and_then(first_pair),
-        )
+        meta.window_center = tags.get("WindowCenter").and_then(first_number);
+        meta.window_width = tags.get("WindowWidth").and_then(first_number);
+        meta.pixel_spacing = tags.get("PixelSpacing").and_then(first_pair);
+        meta.orientation = tags.get("ImageOrientationPatient").and_then(six_numbers);
+
+        meta.slice_spacing = self.slice_spacing(&tags, first, last, count).await;
+
+        meta
+    }
+
+    /// Jarak antar-slice (mm). Posisi instance terakhir dipakai bila tersedia karena
+    /// tag `SpacingBetweenSlices` sering tidak ada pada citra sekunder (MPR/rekon).
+    async fn slice_spacing(
+        &self,
+        first_tags: &Value,
+        first: &str,
+        last: Option<&str>,
+        count: usize,
+    ) -> Option<f64> {
+        if count > 1
+            && let (Some(start), Some(last)) = (
+                first_tags
+                    .get("ImagePositionPatient")
+                    .and_then(three_numbers),
+                last,
+            )
+            && last != first
+        {
+            let path = format!("/instances/{}/tags?simplify", encode(last));
+            if let Ok(tags) = self.client.json("GET", &path, None).await
+                && let Some(end) = tags.get("ImagePositionPatient").and_then(three_numbers)
+            {
+                let distance = ((end[0] - start[0]).powi(2)
+                    + (end[1] - start[1]).powi(2)
+                    + (end[2] - start[2]).powi(2))
+                .sqrt();
+                if distance > 0.0 {
+                    return Some(distance / (count - 1) as f64);
+                }
+            }
+        }
+
+        ["SpacingBetweenSlices", "SliceThickness"]
+            .iter()
+            .filter_map(|tag| first_tags.get(*tag).and_then(first_number))
+            .find(|value| *value > 0.0)
     }
 
     /// Render satu instance menjadi JPEG (fallback PNG native bila DICOMweb menolak).
@@ -1443,6 +1499,16 @@ pub fn station_matches(study: &Value, station: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Metadata viewer satu seri (W/L awal, ukuran piksel, orientasi, jarak slice).
+#[derive(Default)]
+pub struct ViewerMeta {
+    pub window_center: Option<f64>,
+    pub window_width: Option<f64>,
+    pub pixel_spacing: Option<[f64; 2]>,
+    pub orientation: Option<[f64; 6]>,
+    pub slice_spacing: Option<f64>,
+}
+
 pub fn text_of(value: Option<&Value>) -> String {
     match value {
         Some(Value::String(text)) => text.trim().to_owned(),
@@ -1473,6 +1539,19 @@ fn first_number(value: &Value) -> Option<f64> {
     }
 }
 
+/// Deret angka dari tag DICOM multi-nilai (`"a\\b\\c"`) atau array JSON.
+fn number_list(value: &Value) -> Vec<f64> {
+    match value {
+        Value::String(text) => text
+            .split('\\')
+            .filter_map(|part| part.trim().parse::<f64>().ok())
+            .collect(),
+        Value::Array(items) => items.iter().filter_map(first_number).collect(),
+        Value::Number(number) => number.as_f64().into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Dua angka pertama (mis. `PixelSpacing` = `0.5\\0.5`).
 fn first_pair(value: &Value) -> Option<[f64; 2]> {
     let parts: Vec<f64> = match value {
@@ -1488,6 +1567,22 @@ fn first_pair(value: &Value) -> Option<[f64; 2]> {
         [first, second, ..] => Some([*first, *second]),
         [only] => Some([*only, *only]),
         [] => None,
+    }
+}
+
+/// Tiga angka pertama (mis. `ImagePositionPatient`).
+fn three_numbers(value: &Value) -> Option<[f64; 3]> {
+    match number_list(value).as_slice() {
+        [a, b, c, ..] => Some([*a, *b, *c]),
+        _ => None,
+    }
+}
+
+/// Enam angka (mis. `ImageOrientationPatient` = row/col direction cosines).
+fn six_numbers(value: &Value) -> Option<[f64; 6]> {
+    match number_list(value).as_slice() {
+        [a, b, c, d, e, f, ..] => Some([*a, *b, *c, *d, *e, *f]),
+        _ => None,
     }
 }
 
@@ -1507,7 +1602,7 @@ fn array_of_strings(value: Option<&Value>) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_number, first_pair};
+    use super::{first_number, first_pair, six_numbers, three_numbers};
     use serde_json::json;
 
     #[test]
@@ -1525,5 +1620,19 @@ mod tests {
         assert_eq!(first_pair(&json!([0.5, 0.7])), Some([0.5, 0.7]));
         assert_eq!(first_pair(&json!("0.5")), Some([0.5, 0.5]));
         assert_eq!(first_pair(&json!("")), None);
+    }
+
+    #[test]
+    fn orientation_and_position_parse_multi_values() {
+        assert_eq!(
+            six_numbers(&json!("1\\0\\0\\0\\1\\0")),
+            Some([1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+        );
+        assert_eq!(
+            three_numbers(&json!("-91.15\\-264.7\\-480.4")),
+            Some([-91.15, -264.7, -480.4])
+        );
+        assert_eq!(six_numbers(&json!("1\\0\\0")), None);
+        assert_eq!(three_numbers(&json!("")), None);
     }
 }
