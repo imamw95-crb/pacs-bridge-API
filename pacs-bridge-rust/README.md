@@ -175,6 +175,11 @@ Catatan:
   perintah konsol memakai opsi global konsol (`Console::is_quiet()`), bukan argumen sendiri.
 - **Watermark**: `image` + `ab_glyph` menggantikan GD/FreeType; tata letak, warna, dan aturan
   "lewati US/ECG" sama.
+- **Batas waktu request**: framework ini memutus setiap request pada **30 detik** dengan
+  `503 {"message":"Server Error"}`. Route `POST /studies/{key}/expertise` (draf AI, 1–3 menit) dan
+  `GET /studies/{key}/zip-jpg` (arsip JPG study CT) memakai `Timeout::none()` seperti
+  `set_time_limit(0)` di PHP; batas waktunya tetap dijaga `ollama_timeout` (5–600 detik) dan
+  timeout Orthanc. Proxy host (lighttpd/nginx) juga harus mengizinkan ≥ `ollama_timeout`.
 - **Log request**: entri `request` pada `data/audit.log` tidak memuat `accession`
   (timeline status order tetap memakai event `worklist.create`/`worklist.delete`).
 - **JSON**: tidak di-pretty-print (PHP memakai `JSON_PRETTY_PRINT`); struktur dan kunci sama.

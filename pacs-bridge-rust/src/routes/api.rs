@@ -1,3 +1,4 @@
+use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
@@ -34,10 +35,19 @@ pub fn routes(route: &mut Router) {
     route.get("/studies/{key}/jpg", studies::jpg);
     route.get("/studies/{key}/png", studies::png);
     route.get("/studies/{key}/images", studies::images);
-    route.get("/studies/{key}/zip-jpg", studies::zip_jpg);
+    // Arsip JPG study CT bisa >30 detik (render + watermark + encode per slice); PHP memakai
+    // `set_time_limit(0)` untuk endpoint ini, jadi batas bawaan framework juga dilepas.
+    route
+        .get("/studies/{key}/zip-jpg", studies::zip_jpg)
+        .middleware(Timeout::none());
     route.get("/studies/{key}/zip", studies::zip);
     route.get("/studies/{key}/expertise", expertise::show);
-    route.post("/studies/{key}/expertise", expertise::generate);
+    // Batas bawaan framework 30 detik memutus request yang masih berjalan dengan 503 sebelum
+    // model vision selesai (draf AI kerap 1-3 menit). Batas waktu tetap ada di sisi klien:
+    // `ollama_timeout` untuk Ollama dan `timeout` untuk render Orthanc.
+    route
+        .post("/studies/{key}/expertise", expertise::generate)
+        .middleware(Timeout::none());
 
     route.get("/ollama/status", expertise::ollama_status);
 
