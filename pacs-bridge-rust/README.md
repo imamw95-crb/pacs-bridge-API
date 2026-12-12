@@ -69,7 +69,7 @@ Peran user dashboard:
 |---|---|
 | `admin` (manager) | semua, termasuk Pengaturan, user, audit, modality |
 | `operator` | worklist, gambar/ZIP semua modalitas, ganti password sendiri |
-| `perawat` | **hanya hasil USG** (study/instance modalitas `US`); bila `perawat_aet`/`perawat_station` diisi (Pengaturan → Tampilan & akses), hanya study dari alat itu — dicocokkan dengan metadata Orthanc `RemoteAET` **atau** `StationName` (mis. `USGJANTUNG` / `DESKTOP-G0OC186`); worklist, pengaturan, audit, draf AI, dan modalitas lain dibalas `403`. Menu atas dashboard diringkas: hanya **Refresh** dan **Keluar** (tombol Akun & Pengaturan disembunyikan), jadi ganti password perawat dilakukan oleh manager di Pengaturan → Pengguna |
+| `perawat` | **hanya hasil USG** (study/instance modalitas `US`); bila `perawat_aet`/`perawat_station` diisi (Pengaturan → Tampilan & akses), hanya study dari alat itu — dicocokkan dengan metadata Orthanc `RemoteAET` **atau** `StationName` (mis. `USGJANTUNG` / `DESKTOP-G0OC186`); worklist, pengaturan, audit, draf AI, dan modalitas lain dibalas `403`. Menu atas dashboard diringkas: hanya **Refresh** dan **Keluar** (tombol Akun & Pengaturan disembunyikan) dan kartu statistik PACS (Study/Pasien/Instance/Worklist) tidak ditampilkan, jadi ganti password perawat dilakukan oleh manager di Pengaturan → Pengguna |
 
 Daftar **Study & Gambar** memuat ulang dirinya otomatis saat study/gambar baru masuk:
 dashboard memantau `count_instances` dari `GET /health` tiap 15 detik, lalu memanggil

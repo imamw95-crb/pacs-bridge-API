@@ -460,7 +460,7 @@
   </header>
 
   <main>
-    <section class="stats">
+    <section class="stats" id="statsBar">
       <div class="stat"><div class="label">Study</div><div class="value" id="statStudies">—</div><div class="sub">total di PACS</div></div>
       <div class="stat"><div class="label">Pasien</div><div class="value" id="statPatients">—</div><div class="sub">total terdaftar</div></div>
       <div class="stat"><div class="label">Instance</div><div class="value" id="statInstances">—</div><div class="sub">berkas gambar</div></div>
@@ -1116,6 +1116,8 @@ let pendingClearCallback = false;
     $('btnStudySettings').style.display = currentRole === 'admin' ? '' : 'none';
     // Perawat: menu atas diringkas — hanya Refresh & Keluar yang tersisa.
     $('btnAccount').style.display = currentRole === 'perawat' ? 'none' : '';
+    // Perawat: kartu statistik PACS (Study/Pasien/Instance/Worklist) ikut disembunyikan.
+    if ($('statsBar')) $('statsBar').style.display = currentRole === 'perawat' ? 'none' : '';
     // Perawat: hanya hasil USG, tidak ada worklist/pengaturan.
     if ($('worklistPanel')) $('worklistPanel').style.display = currentRole === 'perawat' ? 'none' : '';
     if ($('mainGrid')) $('mainGrid').classList.toggle('solo', currentRole === 'perawat');
