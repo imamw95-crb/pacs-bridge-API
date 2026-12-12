@@ -1114,12 +1114,14 @@ let pendingClearCallback = false;
     $('userRole').textContent = roleLabel(currentRole);
     $('btnSettings').style.display = currentRole === 'admin' ? '' : 'none';
     $('btnStudySettings').style.display = currentRole === 'admin' ? '' : 'none';
+    // Perawat: menu atas diringkas — hanya Refresh & Keluar yang tersisa.
+    $('btnAccount').style.display = currentRole === 'perawat' ? 'none' : '';
     // Perawat: hanya hasil USG, tidak ada worklist/pengaturan.
     if ($('worklistPanel')) $('worklistPanel').style.display = currentRole === 'perawat' ? 'none' : '';
     if ($('mainGrid')) $('mainGrid').classList.toggle('solo', currentRole === 'perawat');
     if (currentRole === 'perawat') studyModality = 'US';
     renderModalityTabs();
-    $('pwdWarn').hidden = !defaultCreds;
+    $('pwdWarn').hidden = !defaultCreds || currentRole === 'perawat';
     if ($('accountWho')) {
       $('accountWho').textContent = (user || '—') + ' · ' + roleLabel(currentRole);
     }
