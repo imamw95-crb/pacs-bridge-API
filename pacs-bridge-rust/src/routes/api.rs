@@ -2,8 +2,8 @@ use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    audit, auth, dashboard, expertise, fallback, health, instances, modalities, settings, studies,
-    users, worklists,
+    audit, auth, dashboard, eresume, expertise, fallback, health, immunization, instances,
+    medication, modalities, prognas_tb, satusehat, settings, studies, users, worklists,
 };
 
 /// REST API bridge SIMRS <-> Orthanc.
@@ -14,6 +14,7 @@ use crate::http::handlers::{
 pub fn routes(route: &mut Router) {
     route.get("/", dashboard::show);
     route.get("/dashboard", dashboard::show);
+    route.get("/integrasi-satusehat", dashboard::show);
 
     route.post("/login", auth::login);
     route.post("/logout", auth::logout);
@@ -68,6 +69,85 @@ pub fn routes(route: &mut Router) {
     route.get("/modalities", modalities::index);
     route.put("/modalities/{aet}", modalities::register);
     route.post("/modalities/{aet}/echo", modalities::echo);
+
+    route.get("/satusehat/summary", satusehat::summary);
+    route.get("/satusehat/candidates", satusehat::candidates);
+    route.post("/satusehat/send", satusehat::send);
+
+    route.get("/e-resume", eresume::list);
+    route.post("/e-resume/fetch", eresume::fetch);
+    route
+        .post("/e-resume/sync", eresume::sync_batch)
+        .middleware(Timeout::none());
+    route.get("/e-resume/{id}", eresume::detail);
+    route.post("/e-resume/{id}/detail", eresume::fetch_detail);
+    route
+        .post("/e-resume/create-encounters", eresume::create_encounters)
+        .middleware(Timeout::none());
+    route
+        .post(
+            "/e-resume/{id}/create-encounter",
+            eresume::create_encounter,
+        )
+        .middleware(Timeout::none());
+    route
+        .post("/e-resume/{id}/sync", eresume::sync)
+        .middleware(Timeout::none());
+
+    route.get("/immunization", immunization::list);
+    route
+        .post("/immunization/fetch", immunization::fetch)
+        .middleware(Timeout::none());
+    route.get("/immunization/kfa-search", immunization::kfa_search);
+    route
+        .post("/immunization/resolve-kfa", immunization::resolve_kfa)
+        .middleware(Timeout::none());
+    route
+        .post("/immunization/sync", immunization::sync_batch)
+        .middleware(Timeout::none());
+    route.get("/immunization/{id}", immunization::detail);
+    route.post("/immunization/{id}/kfa", immunization::set_kfa);
+    route
+        .post("/immunization/{id}/sync", immunization::sync)
+        .middleware(Timeout::none());
+
+    route
+        .post("/kfa/download", medication::kfa_download)
+        .middleware(Timeout::none());
+    route
+        .post("/kfa/match", medication::kfa_match)
+        .middleware(Timeout::none());
+    route.get("/medications/kfa-search", medication::kfa_search);
+    route.post("/medications/{id}/kfa", medication::set_kfa);
+    route.get("/e-resume/{id}/medications", medication::list);
+    route
+        .post("/e-resume/{id}/medications/fetch", medication::fetch)
+        .middleware(Timeout::none());
+    route
+        .post("/e-resume/{id}/medications/sync", medication::sync)
+        .middleware(Timeout::none());
+    route
+        .post(
+            "/e-resume/{id}/medication-statements/fetch",
+            medication::fetch_statements,
+        )
+        .middleware(Timeout::none());
+    route
+        .post(
+            "/e-resume/{id}/medication-statements/sync",
+            medication::sync_statements,
+        )
+        .middleware(Timeout::none());
+
+    route.get("/prognas-tb/registrations", prognas_tb::list);
+    route.post("/prognas-tb/registrations", prognas_tb::create);
+    route.get("/prognas-tb/registrations/{id}", prognas_tb::detail);
+    route.put("/prognas-tb/registrations/{id}", prognas_tb::update);
+    route.post("/prognas-tb/registrations/{id}/ktp", prognas_tb::update_ktp);
+    route.post("/prognas-tb/registrations/{id}/antihiv", prognas_tb::update_antihiv);
+    route.post("/prognas-tb/registrations/{id}/sync", prognas_tb::sync);
+    route.get("/prognas-tb/monitoring", prognas_tb::monitoring);
+    route.get("/prognas-tb/export", prognas_tb::export);
 
     route.get("/audit", audit::index);
 

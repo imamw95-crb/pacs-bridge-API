@@ -6,6 +6,7 @@ use crate::pacs::modality::ModalityService;
 use crate::pacs::ollama::OllamaExpertise;
 use crate::pacs::orthanc::OrthancClient;
 use crate::pacs::paths;
+use crate::pacs::satusehat::{SatusehatConfig, SatusehatService};
 use crate::pacs::studies::StudyService;
 use crate::pacs::worklist::WorklistService;
 
@@ -44,6 +45,11 @@ impl Bridge {
 
     pub fn modalities(&self) -> ModalityService {
         ModalityService::new(self.client())
+    }
+
+    /// Integrasi SatuSehat: ambil encounter terkirim dari SIMRS lalu kirim study ke DCMROUTER.
+    pub fn satusehat(&self) -> SatusehatService {
+        SatusehatService::new(SatusehatConfig::load(), self.client())
     }
 
     /// Auto expertise (draf bacaan AI) memakai model vision di server Ollama LAN.

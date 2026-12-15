@@ -27,7 +27,9 @@ PKG=${1:?pakai: deploy-rust.sh /tmp/pacs-bridge-rust.tar.gz}
 
 echo "== backup aplikasi + data =="
 TS=$(date +%Y%m%d-%H%M%S)
-sudo tar czf "/opt/pacs-bridge-backup-$TS.tar.gz" -C /opt pacs-bridge
+if ! sudo tar czf "/opt/pacs-bridge-backup-$TS.tar.gz" -C /opt pacs-bridge; then
+    echo "peringatan: backup tidak lengkap (file berubah saat dibaca), lanjut deploy"
+fi
 echo "backup: /opt/pacs-bridge-backup-$TS.tar.gz"
 
 echo "== ekstrak source Rust =="
@@ -79,8 +81,12 @@ sudo docker ps --filter name=pacs-bridge --format '{{.Names}} | {{.Status}} | {{
 echo "== pasang cron worker Rust =="
 sudo install -m 644 "$SRC/deploy/cron-pacs-pull-rust" /etc/cron.d/pacs-pull
 sudo install -m 644 "$SRC/deploy/cron-pacs-notify-rust" /etc/cron.d/pacs-notify
-sudo touch /var/log/pacs-pull.log /var/log/pacs-notify.log
-sudo chmod 644 /var/log/pacs-pull.log /var/log/pacs-notify.log
+sudo install -m 644 "$SRC/deploy/cron-pacs-satusehat-rust" /etc/cron.d/pacs-satusehat
+sudo install -m 644 "$SRC/deploy/cron-pacs-prognas-rust" /etc/cron.d/pacs-prognas
+# File cron dari Windows bisa berakhiran CRLF; cron Debian menolak ("bad minute").
+sudo sed -i 's/\r$//' /etc/cron.d/pacs-pull /etc/cron.d/pacs-notify /etc/cron.d/pacs-satusehat /etc/cron.d/pacs-prognas
+sudo touch /var/log/pacs-pull.log /var/log/pacs-notify.log /var/log/pacs-satusehat.log /var/log/pacs-prognas.log
+sudo chmod 644 /var/log/pacs-pull.log /var/log/pacs-notify.log /var/log/pacs-satusehat.log /var/log/pacs-prognas.log
 
 echo "== verifikasi =="
 VER=$(curl -s http://127.0.0.1/dashboard | sed -n 's/.*name="bridge-version" content="\([^"]*\)".*/\1/p' | head -1)
@@ -95,6 +101,7 @@ curl -s -o /dev/null -w "GET /assets/logo-ris.png -> HTTP %{http_code}\n" http:/
 echo "== uji worker (dry-run) =="
 sudo docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:pull-santesrv1 --dry-run || true
 sudo docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:notify-studies --dry-run --latest || true
+sudo docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:send-satusehat --dry-run --quiet || true
 
 echo
 echo "selesai. Data lama tetap di $APP/data; rollback: lihat komentar di atas."

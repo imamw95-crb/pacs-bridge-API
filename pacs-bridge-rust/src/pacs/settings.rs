@@ -101,6 +101,48 @@ impl Settings {
             data.insert("callback_key".to_owned(), Value::String(mask_key(key)));
         }
 
+        let has_simrs_password = data
+            .get("simrs_password")
+            .and_then(|value| value.as_str())
+            .map(|key| !key.is_empty())
+            .unwrap_or(false);
+        data.insert(
+            "has_simrs_password".to_owned(),
+            Value::Bool(has_simrs_password),
+        );
+        if has_simrs_password
+            && let Some(password) = data.get("simrs_password").and_then(|value| value.as_str())
+        {
+            data.insert(
+                "simrs_password".to_owned(),
+                Value::String(mask_key(password)),
+            );
+        } else {
+            data.remove("simrs_password");
+        }
+
+        let has_satusehat_secret = data
+            .get("satusehat_client_secret")
+            .and_then(|value| value.as_str())
+            .map(|value| !value.is_empty())
+            .unwrap_or(false);
+        data.insert(
+            "has_satusehat_client_secret".to_owned(),
+            Value::Bool(has_satusehat_secret),
+        );
+        if has_satusehat_secret
+            && let Some(secret) = data
+                .get("satusehat_client_secret")
+                .and_then(|value| value.as_str())
+        {
+            data.insert(
+                "satusehat_client_secret".to_owned(),
+                Value::String(mask_key(secret)),
+            );
+        } else {
+            data.remove("satusehat_client_secret");
+        }
+
         data
     }
 
@@ -496,6 +538,78 @@ impl Settings {
                 return Err(BridgeError::validation("callback_key minimal 8 karakter"));
             }
             clean.insert("callback_key".to_owned(), Value::String(value));
+        }
+
+        if let Some(value) = text_of("simrs_url") {
+            let value = value.trim_end_matches('/').to_owned();
+            if !value.is_empty() && !is_http_url(&value) {
+                return Err(BridgeError::validation(
+                    "simrs_url harus URL http/https yang valid",
+                ));
+            }
+            clean.insert("simrs_url".to_owned(), Value::String(value));
+        }
+        if let Some(value) = text_of("simrs_user") {
+            if value.chars().count() > 128 {
+                return Err(BridgeError::validation("simrs_user maksimal 128 karakter"));
+            }
+            clean.insert("simrs_user".to_owned(), Value::String(value));
+        }
+        if let Some(value) = text_of("simrs_password") {
+            if value.chars().count() > 256 {
+                return Err(BridgeError::validation(
+                    "simrs_password maksimal 256 karakter",
+                ));
+            }
+            clean.insert("simrs_password".to_owned(), Value::String(value));
+        }
+        if let Some(value) = text_of("satusehat_client_id") {
+            if value.chars().count() > 256 {
+                return Err(BridgeError::validation(
+                    "satusehat_client_id maksimal 256 karakter",
+                ));
+            }
+            clean.insert("satusehat_client_id".to_owned(), Value::String(value));
+        }
+        if let Some(value) = text_of("satusehat_client_secret") {
+            if value.chars().count() > 256 {
+                return Err(BridgeError::validation(
+                    "satusehat_client_secret maksimal 256 karakter",
+                ));
+            }
+            clean.insert("satusehat_client_secret".to_owned(), Value::String(value));
+        }
+        if let Some(value) = text_of("satusehat_org_id") {
+            if value.chars().count() > 64 {
+                return Err(BridgeError::validation(
+                    "satusehat_org_id maksimal 64 karakter",
+                ));
+            }
+            clean.insert("satusehat_org_id".to_owned(), Value::String(value));
+        }
+        if let Some(value) = text_of("dcmrouter_aet") {
+            let value = value.to_uppercase();
+            if !value.is_empty() && !is_aet_like(&value) {
+                return Err(BridgeError::validation(
+                    "dcmrouter_aet harus AE Title (1-16 huruf/angka/_/-) atau kosong",
+                ));
+            }
+            clean.insert("dcmrouter_aet".to_owned(), Value::String(value));
+        }
+        if let Some(value) = input.get("satusehat_days") {
+            let number = as_i64(value).unwrap_or(0);
+            if !(1..=30).contains(&number) {
+                return Err(BridgeError::validation(
+                    "Nilai satusehat_days harus di antara 1-30",
+                ));
+            }
+            clean.insert("satusehat_days".to_owned(), Value::from(number));
+        }
+        if let Some(value) = input.get("satusehat_enabled") {
+            clean.insert(
+                "satusehat_enabled".to_owned(),
+                Value::Bool(crate::pacs::config::is_truthy(value)),
+            );
         }
 
         if let Some(value) = text_of("study_filter") {

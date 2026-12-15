@@ -1,0 +1,17 @@
+body { background: #f4f6f9; }
+.prognas-wrap { padding: 18px 22px 40px; max-width: 1800px; margin: 0 auto; }
+.page-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+.page-head h2 { margin: 0 0 4px; font-size: 22px; font-weight: 650; color: #1f2937; }
+.page-head p { margin: 0; }
+.prognas-wrap .panel { border-radius: 8px; border-color: #dfe5ec; }
+.prognas-wrap .panel-heading { background: #fff; border-bottom-color: #e9eef3; font-size: 13px; }
+.prognas-wrap .form-inline .form-group { margin-right: 10px; margin-bottom: 8px; vertical-align: bottom; }
+.prognas-wrap .form-inline .form-group label { display: block; font-size: 11px; color: #6b7280; margin-bottom: 3px; font-weight: 600; }
+.prognas-wrap #dt_prognas_tb th { font-size: 12px; white-space: nowrap; background: #f8fafc; }
+.prognas-wrap #dt_prognas_tb td { font-size: 12px; vertical-align: top; }
+.prognas-wrap .btn-group-xs > .btn { padding: 3px 6px; font-size: 11px; }
+.prognas-detail { padding: 10px 12px; background: #fbfcfe; }
+.prognas-detail table { margin-bottom: 8px; font-size: 12px; }
+.prognas-detail th { width: 170px; background: #f4f7fb; font-weight: 600; }
+.lookup-result { max-height: 230px; overflow: auto; }
+.lookup-result table { margin-bottom: 0; font-size: 12px; }

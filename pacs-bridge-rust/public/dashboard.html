@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
@@ -339,7 +339,159 @@
     box-shadow: 0 18px 40px rgba(16, 24, 40, .18);
   }
   #account .card { max-width: 460px; }
-  #settings h3, #account h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+  #integrationPage .int-head {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px 24px; margin-bottom: 16px;
+    box-shadow: 0 4px 16px rgba(16, 24, 40, .06);
+  }
+  #integrationPage .int-head h2 { margin: 14px 0 4px; font-size: 20px; font-weight: 700; letter-spacing: -.2px; }
+  #integrationPage .int-head > .muted { font-size: 12.5px; }
+  #integrationPage .int-head .row button { padding: 6px 11px; font-size: 12.5px; }
+  #integrationPage .int-tabs {
+    display: flex; gap: 4px; flex-wrap: wrap; margin-top: 16px; padding: 4px;
+    background: #eef2f7; border: 1px solid var(--line); border-radius: 10px;
+    width: fit-content; max-width: 100%;
+  }
+  #integrationPage .int-tab {
+    border: 0; border-radius: 7px; background: transparent; color: var(--muted);
+    padding: 7px 14px; font-size: 12.5px; font-weight: 600; margin: 0; white-space: nowrap;
+  }
+  #integrationPage .int-tab:hover { color: var(--text); background: rgba(255, 255, 255, .65); }
+  #integrationPage .int-tab.active {
+    color: var(--accent); background: #fff; box-shadow: 0 1px 3px rgba(16, 24, 40, .14);
+  }
+  #integrationPage .int-panel { width: 100%; }
+  #integrationPage .int-panel .card {
+    width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px 24px; box-shadow: 0 4px 16px rgba(16, 24, 40, .05);
+  }
+  #integrationPage .int-head #intSummary {
+    width: 100%; background: #f8fafc; border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px 16px; margin: 16px 0 0;
+  }
+  #intSummary h3 { margin: 0 0 2px; font-size: 14.5px; font-weight: 700; }
+  #intSummary .int-sum-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  #intSummary .int-sum-head .spacer { flex: 1; }
+  #intSummary .int-sum-actions { display: flex; align-items: center; gap: 6px; }
+  #intSummary .int-sum-actions button { padding: 5px 10px; font-size: 12px; }
+  #intSummary .int-totals { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 9px; }
+  #intSummary .int-total {
+    display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 11px; background: #fff;
+    font-size: 11.5px; color: var(--muted); box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+  }
+  #intSummary .int-total strong { font-size: 12.5px; }
+  #intSummary .int-res-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 11px 0 10px; }
+  #intSummary .int-res-card {
+    border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; background: #fff;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04); transition: border-color .15s, box-shadow .15s;
+  }
+  #intSummary .int-res-card:hover {
+    border-color: #c7d4e5; box-shadow: 0 3px 10px rgba(16, 24, 40, .07);
+  }
+  #intSummary .int-res-name {
+    font-size: 12.5px; font-weight: 700; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #intSummary .int-res-sent {
+    font-size: 25px; line-height: 1.15; font-weight: 750; color: var(--ok); margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  #intSummary .int-res-sent small {
+    font-size: 10px; font-weight: 700; color: var(--muted); margin-left: 5px;
+    text-transform: uppercase; letter-spacing: .4px;
+  }
+  #intSummary .int-res-meta {
+    display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; white-space: nowrap;
+    margin-top: 7px; padding-top: 7px; border-top: 1px solid #eef2f7; font-size: 10px;
+  }
+  #intSummary .int-res-meta .sum-bad, #intSummary .int-res-meta .sum-wait {
+    padding: 2px 6px; border-radius: 999px; font-weight: 650; line-height: 1.35;
+  }
+  #intSummary .int-res-meta .sum-bad { background: #fef2f2; color: #b42318; }
+  #intSummary .int-res-meta .sum-wait { background: #fff7e6; color: #92400e; }
+  #intSummary .int-res-meta .int-res-total { color: var(--muted); margin-left: auto; }
+  #intSummary .sum-ok { color: var(--ok); font-weight: 650; }
+  #intSummary .sum-bad { color: var(--danger); font-weight: 650; }
+  #intSummary .sum-wait { color: #92400e; font-weight: 650; }
+  #intSummary .int-kfa-tools {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line);
+  }
+  #intSummary .int-kfa-tools .int-kfa { flex: 1; min-width: 220px; font-size: 11.5px; }
+  #intSummary .int-kfa-tools button { padding: 5px 10px; font-size: 12px; }
+  @media (max-width: 800px) {
+    #intSummary .int-res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    #intSummary .int-res-grid { grid-template-columns: 1fr; }
+  }
+  #satusehat .card, #prognastb .card, #eresume .card {
+    width: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px; box-shadow: var(--shadow);
+  }
+  #settings h3, #account h3, #satusehat h3, #prognastb h3, #eresume h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+  #prognastb .pt-tools, #eresume .pt-tools { margin: 14px 0 10px; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  #prognastb .pt-tools label, #eresume .pt-tools label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 3px; }
+  #prognastb .pt-tools input, #prognastb .pt-tools select, #eresume .pt-tools input, #eresume .pt-tools select { font-size: 12.5px; padding: 6px 8px; }
+  #prognastb .pt-table-wrap, #eresume .pt-table-wrap { overflow: auto; max-height: 52vh; border: 1px solid var(--line); border-radius: 8px; }
+  #prognastb table.pt-table, #eresume table.pt-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #prognastb table.pt-table th, #prognastb table.pt-table td, #eresume table.pt-table th, #eresume table.pt-table td { padding: 6px 7px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  #prognastb table.pt-table th, #eresume table.pt-table th { position: sticky; top: 0; background: #f7f9fc; z-index: 1; white-space: nowrap; font-weight: 600; }
+  #prognastb .pt-actions, #eresume .pt-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+  #prognastb .pt-actions button, #eresume .pt-actions button { padding: 3px 6px; font-size: 11px; border-radius: 5px; }
+  #prognastb .pt-badge, #eresume .pt-badge { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  #prognastb .pt-badge.ok, #eresume .pt-badge.ok { background: #dcfce7; color: #166534; }
+  #prognastb .pt-badge.err, #eresume .pt-badge.err { background: #fee2e2; color: #991b1b; }
+  #prognastb .pt-badge.warn, #eresume .pt-badge.warn { background: #fef3c7; color: #92400e; }
+  #prognastb .pt-badge.info, #eresume .pt-badge.info { background: #dbeafe; color: #1e40af; }
+  #prognastb .pt-detail, #eresume .pt-detail { background: #fbfcfe; padding: 10px 12px; font-size: 12px; }
+  #prognastb .pt-detail table, #eresume .pt-detail table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  #prognastb .pt-detail th, #prognastb .pt-detail td, #eresume .pt-detail th, #eresume .pt-detail td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+  #prognastb .pt-form, #eresume .pt-form { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; }
+  #prognastb .pt-form .full, #eresume .pt-form .full { grid-column: 1 / -1; }
+  #prognastb .pt-form label, #eresume .pt-form label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 3px; }
+  #prognastb .pt-form input, #prognastb .pt-form select, #eresume .pt-form input, #eresume .pt-form select { width: 100%; padding: 6px 8px; font-size: 12.5px; }
+  #prognastb .pt-lookup-result, #eresume .pt-lookup-result { max-height: 190px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+  @media (max-width: 900px) { #prognastb .pt-form, #eresume .pt-form { grid-template-columns: 1fr 1fr; } }
+  #prognastb .pt-alert, #eresume .pt-alert { padding: 9px 12px; border-radius: 8px; font-size: 12.5px; margin-top: 10px; display: none; }
+  #prognastb .pt-alert.ok, #eresume .pt-alert.ok { display: block; background: #ecfdf5; color: #166534; border: 1px solid #a7f3d0; }
+  #prognastb .pt-alert.err, #eresume .pt-alert.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  #immunization .card { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow); }
+  #immunization h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+  #immunization .pt-tools { margin: 14px 0 10px; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  #immunization .pt-tools label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 3px; }
+  #immunization .pt-tools input, #immunization .pt-tools select { font-size: 12.5px; padding: 6px 8px; }
+  #immunization .pt-table-wrap { overflow: auto; max-height: 52vh; border: 1px solid var(--line); border-radius: 8px; }
+  #immunization table.pt-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #immunization table.pt-table th, #immunization table.pt-table td { padding: 6px 7px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  #immunization table.pt-table th { position: sticky; top: 0; background: #f7f9fc; z-index: 1; white-space: nowrap; font-weight: 600; }
+  #immunization .pt-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+  #immunization .pt-actions button { padding: 3px 6px; font-size: 11px; border-radius: 5px; }
+  #immunization .pt-badge { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  #immunization .pt-badge.ok { background: #dcfce7; color: #166534; }
+  #immunization .pt-badge.err { background: #fee2e2; color: #991b1b; }
+  #immunization .pt-badge.warn { background: #fef3c7; color: #92400e; }
+  #immunization .pt-badge.info { background: #dbeafe; color: #1e40af; }
+  #immunization .pt-detail { background: #fbfcfe; padding: 10px 12px; font-size: 12px; }
+  #immunization .pt-detail table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  #immunization .pt-detail th, #immunization .pt-detail td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+  #immunization .pt-alert { padding: 9px 12px; border-radius: 8px; font-size: 12.5px; margin-top: 10px; display: none; }
+  #immunization .pt-alert.ok { display: block; background: #ecfdf5; color: #166534; border: 1px solid #a7f3d0; }
+  #immunization .pt-alert.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  #immunization .im-kfa-candidates { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+  #immunization .im-kfa-candidates table { margin: 0; }
+  #immunization .im-kfa-candidates button { padding: 2px 7px; font-size: 11px; }
+  #satusehat .ss-tools { margin: 16px 0 12px; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #satusehat .ss-tools input { max-width: 90px; }
+  #satusehat .ss-list { overflow: auto; max-height: 55vh; border: 1px solid var(--line); border-radius: 8px; }
+  #satusehat table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #satusehat th, #satusehat td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  #satusehat th { position: sticky; top: 0; background: #f7f9fc; font-weight: 600; z-index: 1; }
+  #satusehat td.mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 11px; }
+  #satusehat .ss-ok { color: var(--ok); font-weight: 600; }
+  #satusehat .ss-bad { color: var(--danger); font-weight: 600; }
+  #satusehat .ss-ready { color: var(--accent); font-weight: 600; }
   #settings .sec { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
   #settings .sec h4 { margin: 0 0 12px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); font-weight: 600; }
   #settings .fields, #account .fields { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
@@ -454,12 +606,13 @@
       <span class="tag warn" id="pwdWarn" title="Password masih default — ganti di Pengaturan" hidden>⚠<span class="lbl"> password default</span></span>
     </div>
     <button class="ghost" id="btnAccount" title="Ganti password akun saya">Akun</button>
+    <button class="ghost" id="btnIntegration" title="Integrasi SatuSehat: DICOM Router & Prognas TB" style="display:none">Integrasi SatuSehat</button>
     <button class="ghost" id="btnSettings">⚙<span class="lbl"> Pengaturan</span></button>
     <button class="ghost" id="btnRefresh">⟳<span class="lbl"> Refresh</span></button>
     <button class="ghost" id="btnLogout">Keluar</button>
   </header>
 
-  <main>
+  <main id="dashboardMain">
     <section class="stats" id="statsBar">
       <div class="stat"><div class="label">Study</div><div class="value" id="statStudies">—</div><div class="sub">total di PACS</div></div>
       <div class="stat"><div class="label">Pasien</div><div class="value" id="statPatients">—</div><div class="sub">total terdaftar</div></div>
@@ -546,7 +699,6 @@
       </section>
     </div>
   </main>
-</div>
 
 <!-- ============ SETTINGS ============ -->
 <div id="settings">
@@ -657,6 +809,51 @@
           Bila Callback URL diisi, worker <code>tools/notify-studies.php</code> (cron tiap menit) mengirim
           <code>POST</code> event <code>study.received</code> ke URL tersebut saat study baru masuk, dengan
           header <code>X-Bridge-Signature</code> = <code>sha256=HMAC(body, callback key)</code>.
+        </div>
+      </div>
+
+      <div class="sec" id="secSatusehat">
+        <h4>SatuSehat (DCMROUTER Kemenkes)</h4>
+        <div class="muted" style="margin-bottom:10px">
+          Ambil daftar encounter yang sudah <strong>terkirim</strong> ke SatuSehat dari monitoring
+          SIMRS, lalu kirim study Orthanc yang cocok (No. RM + tanggal registrasi = StudyDate) ke
+          DICOM Router Kemenkes lewat C-STORE. Kredensial SIMRS disimpan di
+          <code>data/settings.json</code> (tidak ikut repo).
+        </div>
+        <div class="fields">
+          <div class="full">
+            <label for="sSimrsUrl">URL SIMRS (index.php)</label>
+            <input id="sSimrsUrl" class="mono" placeholder="http://10.4.0.22/simrs/index.php">
+          </div>
+          <div><label for="sSimrsUser">Username login SIMRS</label><input id="sSimrsUser" autocomplete="off"></div>
+          <div>
+            <label for="sSimrsPassword">Password login SIMRS</label>
+            <input id="sSimrsPassword" type="password" placeholder="password login SIMRS" autocomplete="new-password">
+          </div>
+          <div><label for="sDcmrouterAet">AE Title DICOM Router</label><input id="sDcmrouterAet" class="mono" placeholder="DCMROUTER"></div>
+          <div><label for="sSatusehatDays">Rentang hari ke belakang</label><input id="sSatusehatDays" type="number" min="1" max="30" placeholder="7"></div>
+          <div>
+            <label for="sSatusehatClientId">Client ID API SatuSehat (opsional)</label>
+            <input id="sSatusehatClientId" class="mono" placeholder="client_id SatuSehat">
+          </div>
+          <div>
+            <label for="sSatusehatSecret">Client Secret API SatuSehat</label>
+            <input id="sSatusehatSecret" type="password" placeholder="client_secret SatuSehat" autocomplete="new-password">
+          </div>
+          <div>
+            <label for="sSatusehatOrgId">Organization ID SatuSehat</label>
+            <input id="sSatusehatOrgId" class="mono" placeholder="100149111">
+          </div>
+          <div class="full muted" style="font-size:12px">
+            Dipakai untuk cek <code>ServiceRequest</code> berdasarkan AccessionNumber sebelum C-STORE,
+            supaya study yang belum punya ServiceRequest tidak dikirim dan tidak ditandai terkirim.
+          </div>
+          <div class="full">
+            <label class="chk" for="sSatusehatEnabled">
+              <input type="checkbox" id="sSatusehatEnabled">
+              <span>Aktifkan pengiriman otomatis lewat cron (<code>pacs:send-satusehat</code>)</span>
+            </label>
+          </div>
         </div>
       </div>
 
@@ -775,6 +972,8 @@
               <tr><td>GET</td><td class="path">/modalities</td><td>modality Orthanc + status alat di Pengaturan (terdaftar / belum)</td><td>❌ manager</td></tr>
               <tr><td>PUT</td><td class="path">/modalities/{aet}</td><td><strong>daftarkan alat ke Orthanc</strong> (DicomModalities: MWL + C-STORE)</td><td>❌ manager</td></tr>
               <tr><td>POST</td><td class="path">/modalities/{aet}/echo</td><td>tes C-ECHO ke alat (cek IP/port/AET)</td><td>❌ manager</td></tr>
+              <tr><td>GET</td><td class="path">/satusehat/candidates?days=</td><td>encounter SIMRS terkirim + study Orthanc yang cocok</td><td>❌ manager</td></tr>
+              <tr><td>POST</td><td class="path">/satusehat/send</td><td>kirim study terpilih/semua ke DCMROUTER (C-STORE)</td><td>❌ manager</td></tr>
             </tbody>
           </table>
 
@@ -834,6 +1033,248 @@
       </div>
     </form>
   </div>
+</div>
+
+<!-- ============ INTEGRASI SATUSEHAT (HALAMAN TERPISAH) ============ -->
+<main id="integrationPage" style="display:none">
+  <section class="int-head">
+    <div class="row">
+      <button class="ghost" id="btnIntegrationBack">← Dashboard</button>
+      <div class="spacer"></div>
+      <button class="ghost" id="btnIntegrationSettings">⚙ Pengaturan SatuSehat</button>
+    </div>
+    <h2>Integrasi SatuSehat</h2>
+    <div class="muted">Pantau dan kirim data DICOM, E-Resume, Imunisasi, dan Prognas TB ke SATUSEHAT.</div>
+    <section id="intSummary">
+      <div class="int-sum-head">
+        <div>
+          <h3>Ringkasan SATUSEHAT</h3>
+          <div class="muted" id="intSummaryMeta">Memuat ringkasan…</div>
+        </div>
+        <div class="spacer"></div>
+        <div class="int-sum-actions">
+          <span id="intSummaryAuto" class="tag">—</span>
+          <button class="ghost" id="btnIntSummaryRefresh" title="Muat ulang ringkasan">↻ Refresh</button>
+        </div>
+      </div>
+      <div id="intSummaryTotals" class="int-totals"></div>
+      <div id="intSummaryCards" class="int-res-grid"><div class="muted">Memuat…</div></div>
+      <div class="int-kfa-tools">
+        <div id="intSummaryKfa" class="muted int-kfa"></div>
+        <button class="ghost" id="btnKfaDownload" title="Unduh seluruh master KFA obat dari SATUSEHAT ke RIS">⬇ Download KFA</button>
+        <button class="ghost" id="btnKfaMatch" title="Cocokkan nama obat SIMRS dengan master KFA lokal">Cocokkan Obat</button>
+      </div>
+    </section>
+    <div class="int-tabs" role="tablist">
+      <button type="button" class="int-tab active" id="intTabDicom" data-tab="dicom">DICOM Router</button>
+      <button type="button" class="int-tab" id="intTabPrognas" data-tab="prognas">Prognas TB</button>
+      <button type="button" class="int-tab" id="intTabEresume" data-tab="eresume">E-Resume</button>
+      <button type="button" class="int-tab" id="intTabImmunization" data-tab="immunization">Imunisasi</button>
+    </div>
+  </section>
+
+<!-- ============ SATUSEHAT ============ -->
+<div id="satusehat" class="int-panel">
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>SatuSehat — DCMROUTER Kemenkes</h3>
+        <div class="muted" id="ssInfo">—</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">DICOM → SatuSehat</span>
+    </div>
+    <div class="row ss-tools">
+      <label for="ssDays" class="muted">Rentang hari</label>
+      <input id="ssDays" type="number" min="1" max="30" value="7">
+      <button class="ghost" id="btnSsLoad">↻ Muat kandidat</button>
+      <button class="primary" id="btnSsSendSelected" disabled>Kirim terpilih</button>
+      <button class="ghost" id="btnSsSendAll">Kirim semua yang siap</button>
+      <span id="ssStatus" class="muted"></span>
+    </div>
+    <div id="ssList" class="ss-list"><div class="empty">Belum dimuat. Klik "Muat kandidat".</div></div>
+    <div class="muted" style="font-size:12px;margin-top:10px">
+      Pencocokan: No. RM (<code>PatientID</code> Orthanc) + tanggal registrasi SIMRS =
+      <code>StudyDate</code> DICOM. Study tanpa <code>AccessionNumber</code> dilewati; study yang
+      sudah dikirim tidak dikirim ulang (state di <code>data/satusehat-sent.json</code>).
+    </div>
+  </div>
+</div>
+
+<!-- ============ PROGNAS TB (SITB) ============ -->
+<div id="prognastb" class="int-panel" style="display:none">
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>Prognas - Register Pasien TB (SITB)</h3>
+        <div class="muted">Register pasien TB + sinkronisasi <strong>EpisodeOfCare</strong> ke SATUSEHAT (Encounter &amp; IHS diambil dari monitoring SIMRS).</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">EpisodeOfCare SatuSehat</span>
+    </div>
+    <div id="ptAlert" class="pt-alert"></div>
+
+    <div id="ptListSection">
+      <div class="row pt-tools">
+        <div><label for="ptTglAwal">Tgl. Reg Awal</label><input id="ptTglAwal" type="date"></div>
+        <div><label for="ptTglAkhir">Tgl. Reg Akhir</label><input id="ptTglAkhir" type="date"></div>
+        <div><label for="ptJenis">Jenis Layanan</label><select id="ptJenis"><option value="">SEMUA</option><option value="RAJAL">RAJAL</option><option value="RANAP">RANAP</option></select></div>
+        <div><label for="ptStatus">Status SATUSEHAT</label><select id="ptStatus"><option value="">SEMUA</option><option value="pending">Belum Sinkron</option><option value="synced">Terkirim</option><option value="error">Gagal</option></select></div>
+        <div style="min-width:220px"><label for="ptSearch">Cari</label><input id="ptSearch" placeholder="RM / Nama / NIK/KTP / No. Reg SITB" style="width:100%"></div>
+        <div class="row" style="gap:6px"><button class="ghost" id="btnPtFilter">Filter</button><button class="primary" id="btnPtAdd">+ Tambah</button><button class="ghost" id="btnPtExport">Export Excel</button></div>
+      </div>
+      <div id="ptSummary" class="muted" style="font-size:12px;margin-bottom:6px"></div>
+      <div class="pt-table-wrap">
+        <table class="pt-table">
+          <thead><tr>
+            <th>No</th><th>Tgl. Reg</th><th>RM</th><th>Nama</th><th>KTP/NIK</th><th>JenKel</th>
+            <th>Tgl. Lahir</th><th>Usia</th><th>Alamat</th><th>ICD</th><th>Diagnosa</th>
+            <th>No. Reg SITB</th><th>Jenis</th><th>Status ANTI HIV</th><th>Status SATUSEHAT</th><th>Aksi</th>
+          </tr></thead>
+          <tbody id="ptTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="ptFormSection" style="display:none">
+      <div class="row" style="margin-top:12px">
+        <button class="ghost" id="btnPtCancel">← Kembali ke daftar</button>
+        <div class="spacer"></div>
+        <strong id="ptFormTitle">Tambah Register Pasien TB</strong>
+      </div>
+      <div id="ptLookupBox" style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#f8fafc">
+        <div class="muted" style="font-size:12px;margin-bottom:8px">Cari pasien dari <strong>monitoring SATUSEHAT SIMRS</strong> (ambil ID Encounter &amp; IHS ID otomatis).</div>
+        <div class="row pt-tools" style="margin:0">
+          <div><label for="ptLookupTanggal">Tanggal Reg</label><input id="ptLookupTanggal" type="date"></div>
+          <div><label for="ptLookupJenis">Jenis Layanan</label><select id="ptLookupJenis"><option value="RAJAL">RAJAL</option><option value="RANAP">RANAP</option></select></div>
+          <div style="min-width:220px"><label for="ptLookupQ">Kata Kunci</label><input id="ptLookupQ" placeholder="RM / Regno / Nama" style="width:100%"></div>
+          <div><button class="ghost" id="btnPtLookup">Cari di Monitoring</button></div>
+        </div>
+        <div id="ptLookupResult" class="pt-lookup-result" style="display:none"></div>
+      </div>
+      <input type="hidden" id="ptId">
+      <input type="hidden" id="ptIdEncounter">
+      <input type="hidden" id="ptIdPatient">
+      <div class="pt-form">
+        <div><label for="ptRm">No. RM</label><input id="ptRm"></div>
+        <div><label for="ptRegno">No. Registrasi</label><input id="ptRegno"></div>
+        <div><label for="ptNama">Nama Pasien</label><input id="ptNama"></div>
+        <div><label for="ptNik">KTP/NIK</label><input id="ptNik" maxlength="16"></div>
+        <div><label for="ptJk">JenKel</label><input id="ptJk" placeholder="L / P"></div>
+        <div><label for="ptTglLahir">Tgl. Lahir</label><input id="ptTglLahir" type="date"></div>
+        <div><label for="ptStatusHiv">Status ANTI HIV</label><select id="ptStatusHiv"><option value="BELUM_TES">Belum Tes</option><option value="NEGATIF">Negatif</option><option value="POSITIF">Positif</option><option value="TIDAK_DIKETAHUI">Tidak Diketahui</option></select></div>
+        <div><label for="ptAlamat">Alamat</label><input id="ptAlamat"></div>
+        <div><label for="ptNoSitb">No. Reg SITB *</label><input id="ptNoSitb"></div>
+        <div><label for="ptTglReg">Tgl. Reg *</label><input id="ptTglReg" type="date"></div>
+        <div><label for="ptFormJenis">Jenis Layanan</label><select id="ptFormJenis"><option value="RAJAL">RAJAL</option><option value="RANAP">RANAP</option></select></div>
+        <div><label for="ptIcd">ICD-10 TB *</label><input id="ptIcd" placeholder="A15.0"></div>
+        <div class="full"><label for="ptDiagnosa">Diagnosa</label><input id="ptDiagnosa" placeholder="Tuberkulosis paru ..."></div>
+        <div><label for="ptStatusPengobatan">Status Pengobatan / Episode</label><select id="ptStatusPengobatan"><option value="active">active</option><option value="on-hold">on-hold</option><option value="finished">finished</option><option value="cancelled">cancelled</option></select></div>
+        <div><label for="ptTglMulai">Tgl. Mulai Pengobatan</label><input id="ptTglMulai" type="date"></div>
+        <div><label for="ptTglSelesai">Tgl. Selesai Pengobatan</label><input id="ptTglSelesai" type="date"></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="primary" id="btnPtSave">Simpan</button></div>
+    </div>
+
+    <div id="ptKtpSection" style="display:none">
+      <div class="row" style="margin-top:12px"><button class="ghost" id="btnPtKtpCancel">← Kembali</button><div class="spacer"></div><strong>Edit No. KTP / NIK</strong></div>
+      <input type="hidden" id="ptKtpId">
+      <div class="pt-form" style="grid-template-columns:1fr 1fr">
+        <div><label for="ptKtpNik">No. KTP / NIK (16 digit)</label><input id="ptKtpNik" maxlength="16"></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="btnPtKtpSave">Simpan KTP</button></div>
+    </div>
+
+    <div id="ptHivSection" style="display:none">
+      <div class="row" style="margin-top:12px"><button class="ghost" id="btnPtHivCancel">← Kembali</button><div class="spacer"></div><strong>Edit Status ANTI HIV</strong></div>
+      <input type="hidden" id="ptHivId">
+      <div class="pt-form" style="grid-template-columns:1fr 1fr">
+        <div><label for="ptHivStatus">Status ANTI HIV</label><select id="ptHivStatus"><option value="BELUM_TES">Belum Tes</option><option value="NEGATIF">Negatif</option><option value="POSITIF">Positif</option><option value="TIDAK_DIKETAHUI">Tidak Diketahui</option></select></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="btnPtHivSave">Simpan ANTI HIV</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ E-RESUME (COMPOSITION) ============ -->
+<div id="eresume" class="int-panel" style="display:none">
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>E-Resume — Resume Medis Rawat Inap</h3>
+        <div class="muted">Tarik E-Resume dari SIMRS (<code>e_rekammedik/tra_e_rekammedik</code>) lalu kirim <strong>Composition</strong> ke SATUSEHAT (Encounter, Patient, Practitioner &amp; Condition dicocokkan dari data SATUSEHAT/RIS).</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">Composition SatuSehat</span>
+    </div>
+    <div id="erAlert" class="pt-alert"></div>
+
+    <div class="row pt-tools">
+      <div><label for="erTglAwal">Tgl. Keluar Awal</label><input id="erTglAwal" type="date"></div>
+      <div><label for="erTglAkhir">Tgl. Keluar Akhir</label><input id="erTglAkhir" type="date"></div>
+      <div><label for="erStatus">Status SATUSEHAT</label><select id="erStatus"><option value="">SEMUA</option><option value="pending">Belum Sinkron</option><option value="synced">Terkirim</option><option value="error">Gagal</option></select></div>
+      <div><label for="erTtd">TTD</label><select id="erTtd"><option value="">SEMUA</option><option value="Sudah">Sudah</option><option value="Belum">Belum</option></select></div>
+      <div style="min-width:220px"><label for="erSearch">Cari</label><input id="erSearch" placeholder="RM / Regno / Nama / DPJP / Diagnosa" style="width:100%"></div>
+      <div class="row" style="gap:6px">
+        <button class="ghost" id="btnErFilter">Filter</button>
+        <button class="primary" id="btnErFetch">Fetch dari SIMRS</button>
+        <button class="ghost" id="btnErCreateBatch" title="Buat Encounter SATUSEHAT untuk maksimal 10 E-Resume yang belum punya Encounter">Buat Encounter (Batch)</button>
+        <button class="ghost" id="btnErSyncAll">Sync SATUSEHAT (Batch)</button>
+      </div>
+    </div>
+    <div id="erSummary" class="muted" style="font-size:12px;margin-bottom:6px"></div>
+    <div class="pt-table-wrap">
+      <table class="pt-table">
+        <thead><tr>
+          <th>No</th><th>Regno</th><th>RM</th><th>Nama</th><th>DPJP</th><th>Tempat Tidur</th>
+          <th>Tgl Masuk</th><th>Tgl Keluar</th><th>TTD</th><th>Tgl Verif</th><th>Diagnosa</th>
+          <th>Status SATUSEHAT</th><th>Aksi</th>
+        </tr></thead>
+        <tbody id="erTbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ============ IMUNISASI (IMMUNIZATION) ============ -->
+<div id="immunization" class="int-panel" style="display:none">
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>Imunisasi — Pengeluaran Vaksin</h3>
+        <div class="muted">Tarik laporan <code>apotekreport/report_pengeluaranvaksin</code> dari SIMRS, cocokkan kode KFA resmi dari SATUSEHAT, lalu kirim <strong>Immunization</strong> (Encounter, Patient &amp; Practitioner dicocokkan dari SATUSEHAT/SIMRS).</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">Immunization SatuSehat</span>
+    </div>
+    <div id="imAlert" class="pt-alert"></div>
+
+    <div class="row pt-tools">
+      <div><label for="imTglAwal">Tgl. Awal</label><input id="imTglAwal" type="date"></div>
+      <div><label for="imTglAkhir">Tgl. Akhir</label><input id="imTglAkhir" type="date"></div>
+      <div><label for="imStatus">Status SATUSEHAT</label><select id="imStatus"><option value="">SEMUA</option><option value="pending">Belum Sinkron</option><option value="synced">Terkirim</option><option value="error">Gagal</option></select></div>
+      <div><label for="imKfaFilter">KFA</label><select id="imKfaFilter"><option value="">SEMUA</option><option value="mapped">Sudah Mapped</option><option value="unmapped">Belum Mapped</option></select></div>
+      <div style="min-width:220px"><label for="imSearch">Cari</label><input id="imSearch" placeholder="RM / Regno / Nama / Vaksin / Dokter / Nota" style="width:100%"></div>
+      <div class="row" style="gap:6px">
+        <button class="ghost" id="btnImFilter">Filter</button>
+        <button class="primary" id="btnImFetch">Fetch dari SIMRS</button>
+        <button class="ghost" id="btnImResolveKfa">Resolve KFA</button>
+        <button class="ghost" id="btnImSyncAll">Sync SATUSEHAT (Batch)</button>
+      </div>
+    </div>
+    <div id="imSummary" class="muted" style="font-size:12px;margin-bottom:6px"></div>
+    <div class="pt-table-wrap">
+      <table class="pt-table">
+        <thead><tr>
+          <th>No</th><th>Tgl</th><th>Regno</th><th>RM</th><th>Nama</th><th>Nota</th><th>Vaksin</th>
+          <th>Kelompok</th><th>Jml</th><th>Dokter</th><th>Unit</th><th>KFA</th><th>Status SATUSEHAT</th><th>Aksi</th>
+        </tr></thead>
+        <tbody id="imTbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</main>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -967,6 +1408,13 @@ let pendingClearCallback = false;
   let pendingNewInstances = 0;
   let refreshTimersStarted = false;
   let worklistDevices = [];
+  let ssItems = [];
+  let ssSending = false;
+  let ptItems = [];
+  let ptLookupRows = [];
+  let ptFormMode = 'add';
+  let erItems = [];
+  let integrationTab = 'dicom';
   // status server Ollama (auto expertise): {enabled, reachable, model, ...}
   let aiInfo = { enabled: false, reachable: false, model: '' };
   let aiCurrent = null;
@@ -1114,6 +1562,7 @@ let pendingClearCallback = false;
     $('userRole').textContent = roleLabel(currentRole);
     $('btnSettings').style.display = currentRole === 'admin' ? '' : 'none';
     $('btnStudySettings').style.display = currentRole === 'admin' ? '' : 'none';
+    if ($('btnIntegration')) $('btnIntegration').style.display = currentRole === 'admin' ? '' : 'none';
     // Perawat: menu atas diringkas — hanya Refresh & Keluar yang tersisa.
     $('btnAccount').style.display = currentRole === 'perawat' ? 'none' : '';
     // Perawat: kartu statistik PACS (Study/Pasien/Instance/Worklist) ikut disembunyikan.
@@ -1128,6 +1577,7 @@ let pendingClearCallback = false;
       $('accountWho').textContent = (user || '—') + ' · ' + roleLabel(currentRole);
     }
     syncHeaderHeight();
+    syncPageFromLocation();
   }
 
   async function refreshMe() {
@@ -3384,6 +3834,18 @@ let pendingClearCallback = false;
       pendingClearCallback = false;
       $('btnClearCallbackKey').style.display = s.has_callback_key ? '' : 'none';
 
+      $('sSimrsUrl').value = s.simrs_url || '';
+      $('sSimrsUser').value = s.simrs_user || '';
+      $('sSimrsPassword').value = '';
+      $('sSimrsPassword').placeholder = s.has_simrs_password ? '(sudah diset — isi untuk mengganti)' : 'password login SIMRS';
+      $('sDcmrouterAet').value = s.dcmrouter_aet || 'DCMROUTER';
+      $('sSatusehatDays').value = s.satusehat_days || 7;
+      $('sSatusehatClientId').value = s.satusehat_client_id || '';
+      $('sSatusehatSecret').value = '';
+      $('sSatusehatSecret').placeholder = s.has_satusehat_client_secret ? '(sudah diset — isi untuk mengganti)' : 'client_secret SatuSehat';
+      $('sSatusehatOrgId').value = s.satusehat_org_id || '';
+      $('sSatusehatEnabled').checked = s.satusehat_enabled === true;
+
       const ollamaOn = s.ollama_enabled === undefined ? eff.ollama_enabled : s.ollama_enabled;
       $('sOllamaEnabled').checked = ollamaOn === true;
       $('sOllamaUrl').value = s.ollama_url || eff.ollama_url || '';
@@ -3424,6 +3886,1315 @@ let pendingClearCallback = false;
     $('sAutoTabs').focus();
   });
   $('btnCloseSettings').addEventListener('click', () => $('settings').classList.remove('open'));
+
+  /* ---------- satusehat ---------- */
+  function ssStateLabel(item) {
+    if (item.sent) return '<span class="ss-ok">Terkirim</span>';
+    if (item.skip_reason === 'tanpa_accession') return '<span class="ss-bad">Tanpa Accession</span>';
+    if (item.skip_reason) return '<span class="ss-bad">' + esc(item.skip_reason) + '</span>';
+    return '<span class="ss-ready">Siap kirim</span>';
+  }
+
+  function renderSatusehat(report) {
+    ssItems = (report && report.items) || [];
+    const summary = (report && report.summary) || {};
+    const win = (report && report.window) || {};
+    $('ssInfo').textContent = 'DCMROUTER ' + ((report && report.dcmrouter) || '—') +
+      ' · ' + (win.from || '—') + ' s.d. ' + (win.to || '—') +
+      ' · encounter ' + (summary.encounters || 0) +
+      ' · cocok ' + (summary.matched || 0) +
+      ' · siap ' + (summary.ready || 0) +
+      ' · terkirim ' + (summary.already_sent || 0) +
+      ' · tanpa accession ' + (summary.skipped_no_accession || 0);
+    if (!ssItems.length) {
+      $('ssList').innerHTML = '<div class="empty">Tidak ada study yang cocok pada rentang ini.</div>';
+      $('btnSsSendSelected').disabled = true;
+      return;
+    }
+    const rows = ssItems.map((item) => {
+      const ready = !item.sent && !item.skip_reason;
+      return '<tr>' +
+        '<td>' + (ready ? '<input type="checkbox" class="ssChk" data-study="' + esc(item.study_id) + '">' : '') + '</td>' +
+        '<td>' + esc(item.tanggal_reg) + '</td>' +
+        '<td class="mono">' + esc(item.rm) + '</td>' +
+        '<td>' + esc(item.patient_name) + '</td>' +
+        '<td>' + esc(item.study_description || '—') + '<div class="muted" style="font-size:11px">' + esc(item.accession_number || '—') + '</div></td>' +
+        '<td class="mono">' + esc(item.study_id) + '</td>' +
+        '<td class="mono">' + esc(item.encounter_id) + '</td>' +
+        '<td>' + ssStateLabel(item) + '</td>' +
+        '</tr>';
+    }).join('');
+    $('ssList').innerHTML = '<table><thead><tr>' +
+      '<th></th><th>Tgl Reg</th><th>No. RM</th><th>Nama</th><th>Study / Accession</th><th>Study ID</th><th>ID Encounter</th><th>Status</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+    updateSsSelection();
+  }
+
+  function updateSsSelection() {
+    const checked = $('ssList').querySelectorAll('.ssChk:checked').length;
+    $('btnSsSendSelected').disabled = ssSending || checked === 0;
+    $('btnSsSendAll').disabled = ssSending;
+    if (checked > 0) $('btnSsSendSelected').textContent = 'Kirim terpilih (' + checked + ')';
+    else $('btnSsSendSelected').textContent = 'Kirim terpilih';
+  }
+
+  async function loadSatusehat() {
+    const days = parseInt($('ssDays').value, 10) || 7;
+    $('ssStatus').textContent = 'Memuat data monitoring SIMRS…';
+    $('btnSsLoad').disabled = true;
+    try {
+      const report = await api('satusehat/candidates?days=' + days);
+      renderSatusehat(report);
+      $('ssStatus').textContent = '';
+    } catch (err) {
+      $('ssList').innerHTML = '<div class="empty">Gagal memuat: ' + esc(err.message) + '</div>';
+      $('ssStatus').textContent = '';
+      toast('Gagal memuat kandidat SatuSehat: ' + err.message, 'err');
+    } finally {
+      $('btnSsLoad').disabled = false;
+      updateSsSelection();
+    }
+  }
+
+  async function sendSatusehat(ids) {
+    if (ssSending) return;
+    const days = parseInt($('ssDays').value, 10) || 7;
+    ssSending = true;
+    updateSsSelection();
+    $('ssStatus').textContent = 'Mengirim ke DCMROUTER…';
+    try {
+      const payload = { days: days };
+      if (Array.isArray(ids) && ids.length) payload.study_ids = ids;
+      const result = await api('satusehat/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const s = result.summary || {};
+      $('ssStatus').textContent = 'Selesai: terkirim ' + (s.sent || 0) + ', gagal ' + (s.failed || 0) +
+        ', dilewati ' + (s.skipped || 0);
+      toast('SatuSehat: ' + (s.sent || 0) + ' study terkirim, ' + (s.failed || 0) + ' gagal', (s.failed || 0) ? 'err' : 'ok');
+      await loadSatusehat();
+    } catch (err) {
+      $('ssStatus').textContent = '';
+      toast('Gagal kirim SatuSehat: ' + err.message, 'err');
+    } finally {
+      ssSending = false;
+      updateSsSelection();
+    }
+  }
+
+  async function openSatuSehat() {
+    await loadSatusehat();
+  }
+
+  $('btnSsLoad').addEventListener('click', loadSatusehat);
+  $('btnSsSendAll').addEventListener('click', () => sendSatusehat([]));
+  $('btnSsSendSelected').addEventListener('click', () => {
+    const ids = Array.from($('ssList').querySelectorAll('.ssChk:checked')).map((el) => el.getAttribute('data-study'));
+    if (ids.length) sendSatusehat(ids);
+  });
+  $('ssList').addEventListener('change', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('ssChk')) updateSsSelection();
+  });
+
+  /* ---------- prognas tb (sitb) ---------- */
+  function ptToday() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function ptMonthStart() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01';
+  }
+  function ptYmdToDmy(v) {
+    if (!v) return '';
+    const p = String(v).split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : v;
+  }
+  function ptAlert(kind, message) {
+    const el = $('ptAlert');
+    el.className = 'pt-alert ' + (kind === 'ok' ? 'ok' : 'err');
+    el.textContent = message || '';
+    if (!message) el.className = 'pt-alert';
+  }
+  function ptClearAlert() { ptAlert('', ''); }
+  function ptShow(section) {
+    ['ptListSection', 'ptFormSection', 'ptKtpSection', 'ptHivSection'].forEach((id) => {
+      if ($(id)) $(id).style.display = id === section ? '' : 'none';
+    });
+  }
+  function ptFilters() {
+    const f = {
+      tgl_awal: $('ptTglAwal').value || '',
+      tgl_akhir: $('ptTglAkhir').value || '',
+      jenis_layanan: $('ptJenis').value || '',
+      status_sync: $('ptStatus').value || '',
+      search: ($('ptSearch').value || '').trim()
+    };
+    const qs = new URLSearchParams();
+    Object.keys(f).forEach((k) => { if (f[k]) qs.set(k, f[k]); });
+    return qs.toString();
+  }
+  function ptBadge(item) {
+    const status = item.satusehat_sync_status || 'pending';
+    const label = item.satusehat_sync_status_label || status;
+    const cls = status === 'synced' ? 'ok' : (status === 'error' ? 'err' : (status === 'syncing' ? 'info' : 'warn'));
+    const title = item.satusehat_sync_message ? ' title="' + esc(item.satusehat_sync_message) + '"' : '';
+    return '<span class="pt-badge ' + cls + '"' + title + '>' + esc(label) + '</span>';
+  }
+  function ptTableRow(item, index) {
+    return '<tr data-pt-id="' + esc(item.id) + '">' +
+      '<td><button type="button" class="ghost pt-expand" data-id="' + esc(item.id) + '" title="Lihat detail pengobatan & log sync">+</button> ' + (index + 1) + '</td>' +
+      '<td>' + esc(ptYmdToDmy(item.tanggal_reg)) + '</td>' +
+      '<td>' + esc(item.rm) + '</td>' +
+      '<td>' + esc(item.nama) + '</td>' +
+      '<td>' + esc(item.nik) + '</td>' +
+      '<td>' + esc(item.jenis_kelamin_label || item.jenis_kelamin) + '</td>' +
+      '<td>' + esc(ptYmdToDmy(item.tanggal_lahir)) + '</td>' +
+      '<td>' + esc(item.usia) + '</td>' +
+      '<td>' + esc(item.alamat) + '</td>' +
+      '<td>' + esc(item.icd) + '</td>' +
+      '<td>' + esc(item.diagnosa) + '</td>' +
+      '<td>' + esc(item.no_sitb) + '</td>' +
+      '<td>' + esc(item.jenis_layanan) + '</td>' +
+      '<td>' + esc(item.status_anti_hiv_label || item.status_anti_hiv) + '</td>' +
+      '<td>' + ptBadge(item) + '</td>' +
+      '<td><div class="pt-actions">' +
+        '<button type="button" class="ghost pt-edit" data-id="' + esc(item.id) + '">Edit</button>' +
+        '<button type="button" class="ghost pt-ktp" data-id="' + esc(item.id) + '" data-nik="' + esc(item.nik) + '">Edit No KTP</button>' +
+        '<button type="button" class="ghost pt-hiv" data-id="' + esc(item.id) + '" data-status="' + esc(item.status_anti_hiv) + '">Edit ANTI HIV</button>' +
+        '<button type="button" class="ghost pt-sync" data-id="' + esc(item.id) + '">Sync SATUSEHAT</button>' +
+      '</div></td>' +
+      '</tr>';
+  }
+  function ptRender() {
+    const tbody = $('ptTbody');
+    if (!ptItems.length) {
+      tbody.innerHTML = '<tr><td colspan="16" class="muted" style="text-align:center;padding:18px">Belum ada data register pasien TB.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = ptItems.map(ptTableRow).join('');
+  }
+  async function ptLoad() {
+    ptClearAlert();
+    $('ptSummary').textContent = 'Memuat data…';
+    try {
+      const qs = ptFilters();
+      const res = await api('prognas-tb/registrations' + (qs ? '?' + qs : ''));
+      ptItems = res.items || [];
+      const s = res.summary || {};
+      $('ptSummary').textContent = 'Total ' + (s.total || 0) + ' · Belum Sinkron ' + (s.pending || 0) + ' · Terkirim ' + (s.synced || 0) + ' · Gagal ' + (s.error || 0);
+      ptRender();
+    } catch (err) {
+      $('ptSummary').textContent = '';
+      ptAlert('err', 'Gagal memuat data: ' + err.message);
+    }
+  }
+  function ptDetailHtml(res) {
+    const r = res.item || {};
+    const logs = res.logs || [];
+    let logRows = '';
+    if (logs.length) {
+      logs.forEach((log) => {
+        logRows += '<tr><td>' + esc(log.ts || '') + '</td><td>' + esc(log.action || '') + '</td>' +
+          '<td>' + (log.success ? '<span class="pt-badge ok">OK</span>' : '<span class="pt-badge err">GAGAL</span>') + '</td>' +
+          '<td>' + esc(log.http_status || '') + '</td><td>' + esc(log.episode_of_care_id || '') + '</td>' +
+          '<td>' + esc(log.message || '') + '</td><td>' + esc(log.user || '') + '</td></tr>';
+      });
+    } else {
+      logRows = '<tr><td colspan="7" class="muted">Belum ada log sinkron SATUSEHAT.</td></tr>';
+    }
+    return '<div class="pt-detail">' +
+      '<div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">' +
+      '<table style="flex:1;min-width:320px"><tr><th>Status Pengobatan</th><td>' + esc(r.status_pengobatan) + '</td></tr>' +
+      '<tr><th>Tgl. Mulai Pengobatan</th><td>' + esc(ptYmdToDmy(r.tanggal_mulai_pengobatan)) + '</td></tr>' +
+      '<tr><th>Tgl. Selesai Pengobatan</th><td>' + esc(ptYmdToDmy(r.tanggal_selesai_pengobatan)) + '</td></tr>' +
+      '<tr><th>ID EpisodeOfCare</th><td>' + esc(r.satusehat_episode_of_care_id || '—') + '</td></tr>' +
+      '<tr><th>ID Encounter</th><td>' + esc(r.satusehat_encounter_id || r.id_encounter || '—') + '</td></tr>' +
+      '<tr><th>ID Condition</th><td>' + esc(r.satusehat_condition_id || '—') + '</td></tr>' +
+      '<tr><th>IHS ID Patient</th><td>' + esc(r.satusehat_patient_id || r.id_patient || '—') + '</td></tr></table>' +
+      '<table style="flex:1;min-width:320px"><tr><th>Status SATUSEHAT</th><td>' + ptBadge(r) + '</td></tr>' +
+      '<tr><th>Pesan Terakhir</th><td>' + esc(r.satusehat_sync_message || '—') + '</td></tr>' +
+      '<tr><th>Terakhir Sync</th><td>' + esc(r.satusehat_synced_at || '—') + '</td></tr></table>' +
+      '</div>' +
+      '<table><thead><tr><th>Waktu</th><th>Aksi</th><th>Status</th><th>HTTP</th><th>ID EpisodeOfCare</th><th>Pesan</th><th>User</th></tr></thead><tbody>' + logRows + '</tbody></table>' +
+      '</div>';
+  }
+  async function ptToggleDetail(id, btn) {
+    const tr = btn.closest('tr');
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains('pt-detail-row')) {
+      next.remove();
+      btn.textContent = '+';
+      return;
+    }
+    btn.textContent = '…';
+    try {
+      const res = await api('prognas-tb/registrations/' + encodeURIComponent(id));
+      const detailTr = document.createElement('tr');
+      detailTr.className = 'pt-detail-row';
+      detailTr.innerHTML = '<td colspan="16">' + ptDetailHtml(res) + '</td>';
+      tr.parentNode.insertBefore(detailTr, tr.nextSibling);
+      btn.textContent = '−';
+    } catch (err) {
+      btn.textContent = '+';
+      ptAlert('err', 'Gagal memuat detail: ' + err.message);
+    }
+  }
+  function ptResetForm() {
+    ['ptId', 'ptIdEncounter', 'ptIdPatient', 'ptRm', 'ptRegno', 'ptNama', 'ptNik', 'ptJk', 'ptTglLahir',
+      'ptAlamat', 'ptNoSitb', 'ptIcd', 'ptDiagnosa', 'ptTglMulai', 'ptTglSelesai', 'ptLookupQ'].forEach((id) => { if ($(id)) $(id).value = ''; });
+    $('ptTglReg').value = ptToday();
+    $('ptFormJenis').value = 'RAJAL';
+    $('ptStatusHiv').value = 'BELUM_TES';
+    $('ptStatusPengobatan').value = 'active';
+    $('ptLookupTanggal').value = ptToday();
+    $('ptLookupJenis').value = 'RAJAL';
+    $('ptLookupResult').style.display = 'none';
+    $('ptLookupResult').innerHTML = '';
+    ptLookupRows = [];
+  }
+  function ptOpenAdd() {
+    ptClearAlert();
+    ptFormMode = 'add';
+    ptResetForm();
+    $('ptFormTitle').textContent = 'Tambah Register Pasien TB (SITB)';
+    $('ptLookupBox').style.display = '';
+    ptShow('ptFormSection');
+  }
+  async function ptOpenEdit(id) {
+    ptClearAlert();
+    try {
+      const res = await api('prognas-tb/registrations/' + encodeURIComponent(id));
+      const r = res.item || {};
+      ptFormMode = 'edit';
+      ptResetForm();
+      $('ptId').value = r.id || '';
+      $('ptIdEncounter').value = r.id_encounter || '';
+      $('ptIdPatient').value = r.id_patient || '';
+      $('ptRm').value = r.rm || '';
+      $('ptRegno').value = r.regno || '';
+      $('ptNama').value = r.nama || '';
+      $('ptNik').value = r.nik || '';
+      $('ptJk').value = r.jenis_kelamin || '';
+      $('ptTglLahir').value = r.tanggal_lahir || '';
+      $('ptStatusHiv').value = r.status_anti_hiv || 'BELUM_TES';
+      $('ptAlamat').value = r.alamat || '';
+      $('ptNoSitb').value = r.no_sitb || '';
+      $('ptTglReg').value = r.tanggal_reg || '';
+      $('ptFormJenis').value = r.jenis_layanan || 'RAJAL';
+      $('ptIcd').value = r.icd || '';
+      $('ptDiagnosa').value = r.diagnosa || '';
+      $('ptStatusPengobatan').value = r.status_pengobatan || 'active';
+      $('ptTglMulai').value = r.tanggal_mulai_pengobatan || '';
+      $('ptTglSelesai').value = r.tanggal_selesai_pengobatan || '';
+      $('ptFormTitle').textContent = 'Edit Register Pasien TB (SITB)';
+      $('ptLookupBox').style.display = 'none';
+      ptShow('ptFormSection');
+    } catch (err) {
+      ptAlert('err', 'Gagal memuat data: ' + err.message);
+    }
+  }
+  function ptFormPayload() {
+    return {
+      id_pasien: 0,
+      id_reguniq: 0,
+      no_sitb: $('ptNoSitb').value.trim(),
+      tanggal_reg: $('ptTglReg').value,
+      jenis_layanan: $('ptFormJenis').value,
+      rm: $('ptRm').value.trim(),
+      regno: $('ptRegno').value.trim(),
+      nama: $('ptNama').value.trim(),
+      nik: $('ptNik').value.trim(),
+      jenis_kelamin: $('ptJk').value.trim(),
+      tanggal_lahir: $('ptTglLahir').value,
+      alamat: $('ptAlamat').value.trim(),
+      icd: $('ptIcd').value.trim().toUpperCase(),
+      diagnosa: $('ptDiagnosa').value.trim(),
+      status_anti_hiv: $('ptStatusHiv').value,
+      status_pengobatan: $('ptStatusPengobatan').value,
+      tanggal_mulai_pengobatan: $('ptTglMulai').value,
+      tanggal_selesai_pengobatan: $('ptTglSelesai').value,
+      id_encounter: $('ptIdEncounter').value.trim(),
+      id_patient: $('ptIdPatient').value.trim()
+    };
+  }
+  async function ptSaveForm() {
+    ptClearAlert();
+    const payload = ptFormPayload();
+    if (!payload.no_sitb) { ptAlert('err', 'No. Reg SITB wajib diisi.'); return; }
+    if (!payload.tanggal_reg) { ptAlert('err', 'Tanggal registrasi wajib diisi.'); return; }
+    if (!payload.icd || !/^A1[5-9]/i.test(payload.icd)) { ptAlert('err', 'Kode ICD-10 harus TB (A15–A19).'); return; }
+    const btn = $('btnPtSave');
+    btn.disabled = true;
+    try {
+      if (ptFormMode === 'add') {
+        await api('prognas-tb/registrations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        ptAlert('ok', 'Data register TB berhasil disimpan.');
+      } else {
+        await api('prognas-tb/registrations/' + encodeURIComponent(payload.id || $('ptId').value), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        ptAlert('ok', 'Data register TB diperbarui.');
+      }
+      ptShow('ptListSection');
+      await ptLoad();
+    } catch (err) {
+      ptAlert('err', 'Gagal menyimpan: ' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  async function ptLookupMonitoring() {
+    ptClearAlert();
+    const tanggal = $('ptLookupTanggal').value || ptToday();
+    const jenis = $('ptLookupJenis').value;
+    const q = $('ptLookupQ').value.trim();
+    const box = $('ptLookupResult');
+    box.style.display = '';
+    box.innerHTML = '<div class="muted" style="padding:10px">Mencari di monitoring SIMRS…</div>';
+    try {
+      const qs = new URLSearchParams({ tanggal: tanggal, jenis: jenis, q: q }).toString();
+      const res = await api('prognas-tb/monitoring?' + qs);
+      ptLookupRows = res.rows || [];
+      if (!ptLookupRows.length) {
+        box.innerHTML = '<div class="muted" style="padding:10px">Tidak ada data monitoring pada tanggal/kata kunci tersebut.</div>';
+        return;
+      }
+      let html = '<table class="pt-table"><thead><tr><th>RM</th><th>Regno</th><th>Nama</th><th>Class</th><th>Encounter</th><th>IHS</th><th></th></tr></thead><tbody>';
+      ptLookupRows.forEach((row, idx) => {
+        html += '<tr><td>' + esc(row.rm) + '</td><td>' + esc(row.regno) + '</td><td>' + esc(row.nama) + '</td>' +
+          '<td>' + esc(row.class) + '</td><td>' + esc(row.id_encounter) + '</td><td>' + esc(row.id_patient) + '</td>' +
+          '<td><button type="button" class="ghost pt-pick" data-idx="' + idx + '">Pilih</button></td></tr>';
+      });
+      html += '</tbody></table>';
+      box.innerHTML = html;
+    } catch (err) {
+      box.innerHTML = '<div class="muted" style="padding:10px;color:var(--danger)">Gagal: ' + esc(err.message) + '</div>';
+    }
+  }
+  function ptPickRow(idx) {
+    const row = ptLookupRows[idx];
+    if (!row) return;
+    $('ptRm').value = row.rm || '';
+    $('ptRegno').value = row.regno || '';
+    $('ptNama').value = row.nama || '';
+    $('ptTglReg').value = row.tanggal_reg || $('ptTglReg').value;
+    $('ptFormJenis').value = $('ptLookupJenis').value || 'RAJAL';
+    $('ptIdEncounter').value = row.id_encounter || '';
+    $('ptIdPatient').value = row.id_patient || '';
+    $('ptLookupResult').style.display = 'none';
+    ptAlert('ok', 'Pasien dipilih dari monitoring: ' + row.rm + ' — ' + row.nama + ' (Encounter ' + row.id_encounter + ').');
+  }
+  async function ptSync(id, btn) {
+    ptClearAlert();
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Menyinkronkan…';
+    try {
+      const res = await api('prognas-tb/registrations/' + encodeURIComponent(id) + '/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (res.success) ptAlert('ok', res.message || 'EpisodeOfCare berhasil disinkronkan.');
+      else ptAlert('err', 'Sync SATUSEHAT gagal: ' + (res.message || 'Kesalahan tidak diketahui.'));
+    } catch (err) {
+      ptAlert('err', 'Sync SATUSEHAT gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+      await ptLoad();
+    }
+  }
+  async function ptSaveKtp() {
+    ptClearAlert();
+    try {
+      await api('prognas-tb/registrations/' + encodeURIComponent($('ptKtpId').value) + '/ktp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nik: $('ptKtpNik').value.trim() })
+      });
+      ptAlert('ok', 'No. KTP/NIK diperbarui.');
+      ptShow('ptListSection');
+      await ptLoad();
+    } catch (err) { ptAlert('err', 'Gagal memperbarui KTP: ' + err.message); }
+  }
+  async function ptSaveHiv() {
+    ptClearAlert();
+    try {
+      await api('prognas-tb/registrations/' + encodeURIComponent($('ptHivId').value) + '/antihiv', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status_anti_hiv: $('ptHivStatus').value })
+      });
+      ptAlert('ok', 'Status ANTI HIV diperbarui.');
+      ptShow('ptListSection');
+      await ptLoad();
+    } catch (err) { ptAlert('err', 'Gagal memperbarui status ANTI HIV: ' + err.message); }
+  }
+  function ptExport() {
+    const qs = ptFilters();
+    window.open(basePath + 'prognas-tb/export' + (qs ? '?' + qs : ''), '_blank');
+  }
+  async function openPrognasTb() {
+    ptClearAlert();
+    $('ptTglAwal').value = ptMonthStart();
+    $('ptTglAkhir').value = ptToday();
+    ptShow('ptListSection');
+    await ptLoad();
+  }
+  $('btnPtFilter').addEventListener('click', ptLoad);
+  $('btnPtAdd').addEventListener('click', ptOpenAdd);
+  $('btnPtExport').addEventListener('click', ptExport);
+  $('btnPtCancel').addEventListener('click', () => { ptClearAlert(); ptShow('ptListSection'); });
+  $('btnPtSave').addEventListener('click', ptSaveForm);
+  $('btnPtLookup').addEventListener('click', ptLookupMonitoring);
+  $('ptLookupQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ptLookupMonitoring(); } });
+  $('ptLookupResult').addEventListener('click', (e) => {
+    const btn = e.target.closest('.pt-pick');
+    if (btn) ptPickRow(parseInt(btn.getAttribute('data-idx'), 10));
+  });
+  $('btnPtKtpCancel').addEventListener('click', () => { ptClearAlert(); ptShow('ptListSection'); });
+  $('btnPtKtpSave').addEventListener('click', ptSaveKtp);
+  $('btnPtHivCancel').addEventListener('click', () => { ptClearAlert(); ptShow('ptListSection'); });
+  $('btnPtHivSave').addEventListener('click', ptSaveHiv);
+  $('ptTbody').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    if (btn.classList.contains('pt-expand')) { ptToggleDetail(id, btn); return; }
+    if (btn.classList.contains('pt-edit')) { ptOpenEdit(id); return; }
+    if (btn.classList.contains('pt-ktp')) {
+      ptClearAlert();
+      $('ptKtpId').value = id;
+      $('ptKtpNik').value = btn.getAttribute('data-nik') || '';
+      ptShow('ptKtpSection');
+      return;
+    }
+    if (btn.classList.contains('pt-hiv')) {
+      ptClearAlert();
+      $('ptHivId').value = id;
+      $('ptHivStatus').value = btn.getAttribute('data-status') || 'BELUM_TES';
+      ptShow('ptHivSection');
+      return;
+    }
+    if (btn.classList.contains('pt-sync')) { ptSync(id, btn); }
+  });
+  $('ptSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ptLoad(); } });
+
+  /* ---------- e-resume (composition) ---------- */
+  function erAlert(kind, message) {
+    const el = $('erAlert');
+    if (!el) return;
+    el.className = 'pt-alert ' + (kind === 'ok' ? 'ok' : 'err');
+    el.textContent = message || '';
+    if (!message) el.className = 'pt-alert';
+  }
+  function erClearAlert() { erAlert('', ''); }
+  function erFilters() {
+    const f = {
+      tgl_awal: $('erTglAwal').value || '',
+      tgl_akhir: $('erTglAkhir').value || '',
+      status_sync: $('erStatus').value || '',
+      ttd: $('erTtd').value || '',
+      search: ($('erSearch').value || '').trim()
+    };
+    const qs = new URLSearchParams();
+    Object.keys(f).forEach((k) => { if (f[k]) qs.set(k, f[k]); });
+    return qs.toString();
+  }
+  function erBadge(item) {
+    const status = item.satusehat_sync_status || 'pending';
+    const label = item.satusehat_sync_status_label || status;
+    const cls = status === 'synced' ? 'ok' : (status === 'error' ? 'err' : (status === 'syncing' ? 'info' : 'warn'));
+    const title = item.satusehat_sync_message ? ' title="' + esc(item.satusehat_sync_message) + '"' : '';
+    return '<span class="pt-badge ' + cls + '"' + title + '>' + esc(label) + '</span>';
+  }
+  function erTtdBadge(item) {
+    const sudah = String(item.ttd || '').toLowerCase() === 'sudah' || item.verif === true;
+    return '<span class="pt-badge ' + (sudah ? 'ok' : 'warn') + '">' + esc(item.ttd || (sudah ? 'Sudah' : 'Belum')) + '</span>';
+  }
+  function erTableRow(item, index) {
+    return '<tr data-er-id="' + esc(item.id) + '">' +
+      '<td><button type="button" class="ghost er-expand" data-id="' + esc(item.id) + '" title="Lihat detail E-Resume & log sync">+</button> ' + (index + 1) + '</td>' +
+      '<td>' + esc(item.regno) + '</td>' +
+      '<td>' + esc(item.rm) + '</td>' +
+      '<td>' + esc(item.nama) + '</td>' +
+      '<td>' + esc(item.dpjp) + '</td>' +
+      '<td>' + esc(item.tempat_tidur) + '</td>' +
+      '<td>' + esc(item.tgl_masuk) + '</td>' +
+      '<td>' + esc(item.tgl_keluar) + '</td>' +
+      '<td>' + erTtdBadge(item) + '</td>' +
+      '<td>' + esc(item.tgl_verif || '—') + '</td>' +
+      '<td>' + esc(item.diagnosa || '—') + '</td>' +
+      '<td>' + erBadge(item) + '</td>' +
+      '<td><div class="pt-actions">' +
+        '<button type="button" class="ghost er-detail" data-id="' + esc(item.id) + '">Detail SIMRS</button>' +
+        (!item.satusehat_encounter_id ? '<button type="button" class="ghost er-create-encounter" data-id="' + esc(item.id) + '" title="Buat Encounter SATUSEHAT dari data pasien/registrasi SIMRS">Buat Encounter</button>' : '') +
+        '<button type="button" class="ghost er-sync" data-id="' + esc(item.id) + '">Sync SATUSEHAT</button>' +
+      '</div></td>' +
+      '</tr>';
+  }
+  function erRender() {
+    const tbody = $('erTbody');
+    if (!erItems.length) {
+      tbody.innerHTML = '<tr><td colspan="13" class="muted" style="text-align:center;padding:18px">Belum ada data E-Resume. Klik "Fetch dari SIMRS".</td></tr>';
+      return;
+    }
+    tbody.innerHTML = erItems.map(erTableRow).join('');
+  }
+  async function erLoad() {
+    erClearAlert();
+    $('erSummary').textContent = 'Memuat data…';
+    try {
+      const qs = erFilters();
+      const res = await api('e-resume' + (qs ? '?' + qs : ''));
+      erItems = res.items || [];
+      const s = res.summary || {};
+      $('erSummary').textContent = 'Total ' + (s.total || 0) + ' · Belum Sinkron ' + (s.pending || 0) + ' · Terkirim ' + (s.synced || 0) + ' · Gagal ' + (s.error || 0);
+      erRender();
+    } catch (err) {
+      $('erSummary').textContent = '';
+      erAlert('err', 'Gagal memuat data E-Resume: ' + err.message);
+    }
+  }
+  function erClinicalHtml(res) {
+    const r = res.item || {};
+    const d = r.detail || {};
+    const sekunder = Array.isArray(d.diagnosa_sekunder) && d.diagnosa_sekunder.length
+      ? d.diagnosa_sekunder.map((x) => '- ' + (x.nama || '') + (x.icd10 ? ' (' + x.icd10 + ')' : '')).join('\n')
+      : '';
+    const tindakan = Array.isArray(d.tindakan) && d.tindakan.length
+      ? d.tindakan.map((x) => '- ' + (x.nama || '') + (x.icd9 ? ' (' + x.icd9 + ')' : '')).join('\n')
+      : '';
+    const vital = [
+      d.tensi ? 'TD: ' + d.tensi : '', d.nadi ? 'Nadi: ' + d.nadi : '', d.nafas ? 'RR: ' + d.nafas : '',
+      d.suhu ? 'Suhu: ' + d.suhu : '', d.bb ? 'BB: ' + d.bb : ''
+    ].filter(Boolean).join(', ');
+    const rows = [
+      ['Riwayat Penyakit', d.riwayat_penyakit],
+      ['Komorbid', d.komorbid],
+      ['Indikasi Masuk', d.indikasi],
+      ['Pemeriksaan Fisik', d.pemeriksaan_fisik],
+      ['Pemeriksaan Penunjang', d.pemeriksaan_penunjang],
+      ['Diagnosa Utama', (d.diagnosa_utama || '') + (d.icd10_utama ? ' (' + d.icd10_utama + ')' : '')],
+      ['Diagnosa Sekunder', sekunder],
+      ['Tindakan / Prosedur', tindakan],
+      ['Kondisi Pulang', d.kondisi_keluar],
+      ['Alasan Pulang', d.alasan_pulang],
+      ['Pengobatan Dilanjutkan', d.tindak_lanjut],
+      ['Tanggal Kontrol', [d.tgl_kontrol, d.jam_kontrol].filter(Boolean).join(' ')],
+      ['Instruksi / Anjuran', d.instruksi],
+      ['Segera Kembali Bila', d.segera_kembali],
+      ['Diet', d.diet],
+      ['Alergi / Reaksi Obat', d.alergi],
+      ['Tanda Vital', vital]
+    ];
+    let html = '<table><thead><tr><th style="width:220px">Bagian E-Resume</th><th>Isi</th></tr></thead><tbody>';
+    rows.forEach(([label, value]) => {
+      const text = value == null ? '' : String(value).trim();
+      if (!text) return;
+      html += '<tr><th>' + esc(label) + '</th><td style="white-space:pre-wrap">' + esc(text) + '</td></tr>';
+    });
+    if (!r.has_detail) {
+      html += '<tr><td colspan="2" class="muted">Detail klinis belum diambil dari SIMRS. Klik "Detail SIMRS" atau expand untuk mengambil.</td></tr>';
+    }
+    html += '</tbody></table>';
+    return html;
+  }
+  function erDetailHtml(res) {
+    const r = res.item || {};
+    const logs = res.logs || [];
+    let logRows = '';
+    if (logs.length) {
+      logs.forEach((log) => {
+        logRows += '<tr><td>' + esc(log.ts || '') + '</td><td>' + esc(log.action || '') + '</td>' +
+          '<td>' + (log.success ? '<span class="pt-badge ok">OK</span>' : '<span class="pt-badge err">GAGAL</span>') + '</td>' +
+          '<td>' + esc(log.http_status || '') + '</td><td>' + esc(log.composition_id || '') + '</td>' +
+          '<td>' + esc(log.message || '') + '</td><td>' + esc(log.user || '') + '</td></tr>';
+      });
+    } else {
+      logRows = '<tr><td colspan="7" class="muted">Belum ada log sinkron SATUSEHAT.</td></tr>';
+    }
+    const conditions = Array.isArray(r.satusehat_condition_ids) && r.satusehat_condition_ids.length
+      ? r.satusehat_condition_ids.join(', ') : '—';
+    return '<div class="pt-detail">' +
+      '<div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">' +
+      '<table style="flex:1;min-width:320px"><tr><th>ID Composition</th><td>' + esc(r.satusehat_composition_id || '—') + '</td></tr>' +
+      '<tr><th>Status Composition</th><td>' + esc(r.satusehat_composition_status || r.status_composition || '—') + '</td></tr>' +
+      '<tr><th>ID Encounter</th><td>' + esc(r.satusehat_encounter_id || '—') + '</td></tr>' +
+      '<tr><th>IHS ID Patient</th><td>' + esc(r.satusehat_patient_id || '—') + '</td></tr>' +
+      '<tr><th>IHS ID Practitioner</th><td>' + esc(r.satusehat_practitioner_id || '—') + '</td></tr>' +
+      '<tr><th>ID Condition</th><td>' + esc(conditions) + '</td></tr>' +
+      '<tr><th>AllergyIntolerance</th><td>' + esc((Array.isArray(r.satusehat_allergy_ids) ? r.satusehat_allergy_ids.join(', ') : '') || '—') + '</td></tr>' +
+      '<tr><th>ClinicalImpression</th><td>' + esc(r.satusehat_clinical_impression_id || '—') + '</td></tr>' +
+      '<tr><th>CarePlan</th><td>' + esc(r.satusehat_careplan_id || '—') + '</td></tr>' +
+      '<tr><th>Procedure</th><td>' + esc((Array.isArray(r.satusehat_procedure_ids) ? r.satusehat_procedure_ids.join(', ') : '') || '—') + '</td></tr>' +
+      '<tr><th>Observation</th><td>' + esc((Array.isArray(r.satusehat_observation_ids) ? r.satusehat_observation_ids.join(', ') : '') || '—') + '</td></tr>' +
+      '<tr><th>QuestionnaireResponse</th><td>' + esc(r.satusehat_questionnaire_response_id || '—') + '</td></tr></table>' +
+      '<table style="flex:1;min-width:320px"><tr><th>Status SATUSEHAT</th><td>' + erBadge(r) + '</td></tr>' +
+      '<tr><th>Pesan Terakhir</th><td>' + esc(r.satusehat_sync_message || '—') + '</td></tr>' +
+      '<tr><th>Terakhir Sync</th><td>' + esc(r.satusehat_synced_at || '—') + '</td></tr>' +
+      '<tr><th>Status Resource Tambahan</th><td>' + esc(r.satusehat_extra_status || '—') + '</td></tr>' +
+      '<tr><th>Pesan Resource Tambahan</th><td>' + esc(r.satusehat_extra_message || '—') + '</td></tr>' +
+      '<tr><th>Terakhir Sync Tambahan</th><td>' + esc(r.satusehat_extra_synced_at || '—') + '</td></tr>' +
+      '<tr><th>Resume ID SIMRS</th><td>' + esc(r.resume_id || '—') + '</td></tr>' +
+      '<tr><th>TTD / Tgl Verif</th><td>' + esc((r.ttd || '—') + ' / ' + (r.tgl_verif || '—')) + '</td></tr></table>' +
+      '</div>' + erClinicalHtml(res) +
+      '<table><thead><tr><th>Waktu</th><th>Aksi</th><th>Status</th><th>HTTP</th><th>ID Composition</th><th>Pesan</th><th>User</th></tr></thead><tbody>' + logRows + '</tbody></table>' +
+      '</div>';
+  }
+  async function erToggleDetail(id, btn) {
+    erClearAlert();
+    const tr = btn.closest('tr');
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains('pt-detail-row')) {
+      next.remove();
+      btn.textContent = '+';
+      return;
+    }
+    btn.textContent = '…';
+    try {
+      let res = await api('e-resume/' + encodeURIComponent(id));
+      if (res.item && !res.item.has_detail) {
+        btn.textContent = '↻';
+        try {
+          res = await api('e-resume/' + encodeURIComponent(id) + '/detail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        } catch (detailErr) {
+          erAlert('err', 'Detail SIMRS gagal diambil: ' + detailErr.message);
+        }
+      }
+      const detailTr = document.createElement('tr');
+      detailTr.className = 'pt-detail-row';
+      detailTr.innerHTML = '<td colspan="13">' + erDetailHtml(res) + '</td>';
+      tr.parentNode.insertBefore(detailTr, tr.nextSibling);
+      btn.textContent = '−';
+    } catch (err) {
+      btn.textContent = '+';
+      erAlert('err', 'Gagal memuat detail E-Resume: ' + err.message);
+    }
+  }
+  async function erFetchSimrs() {
+    erClearAlert();
+    const btn = $('btnErFetch');
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Mengambil dari SIMRS…';
+    try {
+      const payload = {
+        tgl_awal: $('erTglAwal').value || '',
+        tgl_akhir: $('erTglAkhir').value || ''
+      };
+      const res = await api('e-resume/fetch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      await erLoad();
+      erAlert('ok', 'Fetch E-Resume SIMRS selesai: ' + (res.fetched || 0) + ' baris (baru ' + (res.inserted || 0) + ', diperbarui ' + (res.updated || 0) + ', dilewati ' + (res.skipped || 0) + ').');
+    } catch (err) {
+      erAlert('err', 'Fetch E-Resume gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function erCreateEncounter(id, btn) {
+    erClearAlert();
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Membuat Encounter…';
+    try {
+      const res = await api('e-resume/' + encodeURIComponent(id) + '/create-encounter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await erLoad();
+      if (res.success) erAlert('ok', res.message || ('Encounter siap: ' + (res.encounter_id || '')));
+      else erAlert('err', 'Buat Encounter gagal: ' + (res.message || 'Kesalahan tidak diketahui.'));
+    } catch (err) {
+      erAlert('err', 'Buat Encounter gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function erCreateEncounterBatch(btn) {
+    erClearAlert();
+    if (!window.confirm('Buat Encounter SATUSEHAT untuk maksimal 10 E-Resume yang belum punya Encounter?')) return;
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Membuat Encounter batch…';
+    try {
+      const res = await api('e-resume/create-encounters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ limit: 10 }) });
+      await erLoad();
+      erAlert(res.failed ? 'err' : 'ok', 'Batch Encounter selesai: ' + (res.created || 0) + ' dibuat, ' + (res.reused || 0) + ' dipakai ulang, ' + (res.failed || 0) + ' gagal.');
+    } catch (err) {
+      erAlert('err', 'Buat Encounter batch gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function erSync(id, btn) {
+    erClearAlert();
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Menyinkronkan…';
+    try {
+      const res = await api('e-resume/' + encodeURIComponent(id) + '/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await erLoad();
+      const extra = res.extra_message ? ' ' + res.extra_message : '';
+      if (res.success) erAlert('ok', (res.message || 'Composition berhasil disinkronkan.') + extra);
+      else erAlert('err', 'Sync SATUSEHAT gagal: ' + (res.message || 'Kesalahan tidak diketahui.'));
+    } catch (err) {
+      erAlert('err', 'Sync SATUSEHAT gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function erSyncAll(btn) {
+    erClearAlert();
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Menyinkronkan batch…';
+    try {
+      const res = await api('e-resume/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await erLoad();
+      erAlert(res.failed ? 'err' : 'ok', 'Batch SATUSEHAT selesai: ' + (res.synced || 0) + ' terkirim, ' + (res.failed || 0) + ' gagal.');
+    } catch (err) {
+      erAlert('err', 'Sync batch gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function openEresume() {
+    erClearAlert();
+    $('erTglAwal').value = ptMonthStart();
+    $('erTglAkhir').value = ptToday();
+    await erLoad();
+  }
+  $('btnErFilter').addEventListener('click', erLoad);
+  $('btnErFetch').addEventListener('click', erFetchSimrs);
+  $('btnErCreateBatch').addEventListener('click', (e) => erCreateEncounterBatch(e.currentTarget));
+  $('btnErSyncAll').addEventListener('click', (e) => erSyncAll(e.currentTarget));
+  $('erSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); erLoad(); } });
+  $('erTbody').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    if (btn.classList.contains('er-expand')) { erToggleDetail(id, btn); return; }
+    if (btn.classList.contains('er-detail')) {
+      const rowBtn = btn.closest('tr').querySelector('.er-expand');
+      if (rowBtn) erToggleDetail(id, rowBtn);
+      return;
+    }
+    if (btn.classList.contains('er-create-encounter')) { erCreateEncounter(id, btn); return; }
+    if (btn.classList.contains('er-sync')) { erSync(id, btn); }
+  });
+
+  /* ---------- immunization (immunization) ---------- */
+  let imItems = [];
+  function imAlert(kind, message) {
+    const el = $('imAlert');
+    if (!el) return;
+    el.className = 'pt-alert ' + (kind === 'ok' ? 'ok' : 'err');
+    el.textContent = message || '';
+    if (!message) el.className = 'pt-alert';
+  }
+  function imClearAlert() { imAlert('', ''); }
+  function imFilters() {
+    const f = {
+      tgl_awal: $('imTglAwal').value || '',
+      tgl_akhir: $('imTglAkhir').value || '',
+      status_sync: $('imStatus').value || '',
+      kfa_status: $('imKfaFilter').value || '',
+      search: ($('imSearch').value || '').trim()
+    };
+    const qs = new URLSearchParams();
+    Object.keys(f).forEach((k) => { if (f[k]) qs.set(k, f[k]); });
+    return qs.toString();
+  }
+  function imBadge(item) {
+    const status = item.satusehat_sync_status || 'pending';
+    const label = item.satusehat_sync_status_label || status;
+    const cls = status === 'synced' ? 'ok' : (status === 'error' ? 'err' : (status === 'syncing' ? 'info' : 'warn'));
+    const title = item.satusehat_sync_message ? ' title="' + esc(item.satusehat_sync_message) + '"' : '';
+    return '<span class="pt-badge ' + cls + '"' + title + '>' + esc(label) + '</span>';
+  }
+  function imKfaCell(item) {
+    if (!item.has_kfa) return '<span class="pt-badge warn">Belum</span>';
+    const label = item.satusehat_kfa_brand || item.satusehat_kfa_name || '';
+    return '<span class="pt-badge info" title="' + esc(item.satusehat_kfa_name || '') + '">' + esc(item.satusehat_kfa_code) + '</span>' +
+      '<div class="muted" style="font-size:10.5px;max-width:150px;white-space:normal">' + esc(label) + '</div>';
+  }
+  function imTableRow(item, index) {
+    return '<tr data-im-id="' + esc(item.id) + '">' +
+      '<td><button type="button" class="ghost im-expand" data-id="' + esc(item.id) + '" title="Lihat detail & kandidat KFA">+</button> ' + (index + 1) + '</td>' +
+      '<td>' + esc(item.tanggal) + '</td>' +
+      '<td>' + esc(item.regno) + '</td>' +
+      '<td>' + esc(item.rm) + '</td>' +
+      '<td>' + esc(item.pasien) + '</td>' +
+      '<td>' + esc(item.nota) + '</td>' +
+      '<td style="min-width:180px">' + esc(item.obat) + '</td>' +
+      '<td>' + esc(item.kelompok) + '</td>' +
+      '<td>' + esc(item.jumlah) + '</td>' +
+      '<td>' + esc(item.dokter) + '</td>' +
+      '<td>' + esc(item.unit_asal) + '</td>' +
+      '<td>' + imKfaCell(item) + '</td>' +
+      '<td>' + imBadge(item) + '</td>' +
+      '<td><div class="pt-actions">' +
+        '<button type="button" class="ghost im-kfa" data-id="' + esc(item.id) + '">Cari KFA</button>' +
+        '<button type="button" class="ghost im-sync" data-id="' + esc(item.id) + '">Sync SATUSEHAT</button>' +
+      '</div></td>' +
+      '</tr>';
+  }
+  function imRender() {
+    const tbody = $('imTbody');
+    if (!imItems.length) {
+      tbody.innerHTML = '<tr><td colspan="14" class="muted" style="text-align:center;padding:18px">Belum ada data pengeluaran vaksin. Klik "Fetch dari SIMRS".</td></tr>';
+      return;
+    }
+    tbody.innerHTML = imItems.map(imTableRow).join('');
+  }
+  async function imLoad() {
+    imClearAlert();
+    $('imSummary').textContent = 'Memuat data…';
+    try {
+      const qs = imFilters();
+      const res = await api('immunization' + (qs ? '?' + qs : ''));
+      imItems = res.items || [];
+      const s = res.summary || {};
+      $('imSummary').textContent = 'Total ' + (s.total || 0) + ' · Belum Sinkron ' + (s.pending || 0) +
+        ' · Terkirim ' + (s.synced || 0) + ' · Gagal ' + (s.error || 0) +
+        ' · KFA Mapped ' + (s.mapped || 0) + ' · Belum Mapped ' + (s.unmapped || 0);
+      imRender();
+    } catch (err) {
+      $('imSummary').textContent = '';
+      imAlert('err', 'Gagal memuat data Imunisasi: ' + err.message);
+    }
+  }
+  function imCandidatesHtml(item, candidates) {
+    if (!candidates || !candidates.length) {
+      return '<div class="muted" style="padding:10px">Tidak ada kandidat KFA dari SATUSEHAT.</div>';
+    }
+    let rows = '';
+    candidates.forEach((c) => {
+      rows += '<tr>' +
+        '<td><code>' + esc(c.kfa_code) + '</code></td>' +
+        '<td>' + esc(c.brand || '—') + '</td>' +
+        '<td style="max-width:360px;white-space:normal">' + esc(c.name || '') + '</td>' +
+        '<td>' + esc(c.product_type || '') + '</td>' +
+        '<td>' + esc(c.manufacturer || '') + '</td>' +
+        '<td><button type="button" class="ghost im-pick-kfa" data-id="' + esc(item.id) + '"' +
+          ' data-code="' + esc(c.kfa_code) + '"' +
+          ' data-name="' + esc(c.name || '') + '"' +
+          ' data-brand="' + esc(c.brand || '') + '"' +
+          ' data-type="' + esc(c.product_type || '') + '">Pilih</button></td>' +
+        '</tr>';
+    });
+    return '<div class="im-kfa-candidates"><table><thead><tr><th>Kode</th><th>Brand</th><th>Nama Produk</th><th>Tipe</th><th>Produsen</th><th>Aksi</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+  function imDetailHtml(res, candidates, candidateError) {
+    const r = res.item || {};
+    const logs = res.logs || [];
+    let logRows = '';
+    if (logs.length) {
+      logs.forEach((log) => {
+        logRows += '<tr><td>' + esc(log.ts || '') + '</td><td>' + esc(log.action || '') + '</td>' +
+          '<td>' + (log.success ? '<span class="pt-badge ok">OK</span>' : '<span class="pt-badge err">GAGAL</span>') + '</td>' +
+          '<td>' + esc(log.http_status || '') + '</td><td>' + esc(log.immunization_id || '') + '</td>' +
+          '<td>' + esc(log.message || '') + '</td><td>' + esc(log.user || '') + '</td></tr>';
+      });
+    } else {
+      logRows = '<tr><td colspan="7" class="muted">Belum ada log sinkron SATUSEHAT.</td></tr>';
+    }
+    const kfa = r.has_kfa
+      ? '<code>' + esc(r.satusehat_kfa_code) + '</code> — ' + esc(r.satusehat_kfa_name || '') +
+        (r.satusehat_kfa_brand ? ' (brand: ' + esc(r.satusehat_kfa_brand) + ')' : '') +
+        '<div class="muted">Tipe: ' + esc(r.satusehat_kfa_type || '—') + ' · Sumber: ' + esc(r.satusehat_kfa_source || '—') + '</div>'
+      : '<span class="pt-badge warn">Belum dipetakan</span>';
+    return '<div class="pt-detail">' +
+      '<div class="row" style="gap:12px;align-items:flex-start;flex-wrap:wrap">' +
+      '<table style="flex:1;min-width:320px"><tr><th>ID Immunization</th><td>' + esc(r.satusehat_immunization_id || '—') + '</td></tr>' +
+      '<tr><th>Status Immunization</th><td>' + esc(r.satusehat_immunization_status || '—') + '</td></tr>' +
+      '<tr><th>KFA</th><td>' + kfa + '</td></tr>' +
+      '<tr><th>ID Encounter</th><td>' + esc(r.satusehat_encounter_id || '—') + '</td></tr>' +
+      '<tr><th>IHS ID Patient</th><td>' + esc(r.satusehat_patient_id || '—') + '</td></tr>' +
+      '<tr><th>IHS ID Practitioner</th><td>' + esc(r.satusehat_practitioner_id || '—') + '</td></tr></table>' +
+      '<table style="flex:1;min-width:320px"><tr><th>Status SATUSEHAT</th><td>' + imBadge(r) + '</td></tr>' +
+      '<tr><th>Pesan Terakhir</th><td>' + esc(r.satusehat_sync_message || '—') + '</td></tr>' +
+      '<tr><th>Terakhir Sync</th><td>' + esc(r.satusehat_synced_at || '—') + '</td></tr>' +
+      '<tr><th>Regno / RM / Nota</th><td>' + esc((r.regno || '—') + ' / ' + (r.rm || '—') + ' / ' + (r.nota || '—')) + '</td></tr>' +
+      '<tr><th>Jumlah / Unit</th><td>' + esc((r.jumlah || '—') + ' / ' + (r.unit_asal || '—')) + '</td></tr>' +
+      '<tr><th>Penanggung</th><td>' + esc(r.penanggung || '—') + '</td></tr>' +
+      '<tr><th>Lot / Expiry</th><td>' + esc((r.lot_number || 'TIDAK DIKETAHUI (default)') + ' / ' + (r.expiration_date || '2099-12-31 (default)')) + '</td></tr></table>' +
+      '</div>' +
+      '<div style="margin-top:10px"><strong>Kandidat KFA SATUSEHAT untuk <code>' + esc(r.obat || '') + '</code></strong>' +
+      (candidateError ? '<div class="muted" style="margin-top:4px">Gagal memuat kandidat: ' + esc(candidateError) + '</div>' : imCandidatesHtml(r, candidates)) +
+      '</div>' +
+      '<table style="margin-top:10px"><thead><tr><th>Waktu</th><th>Aksi</th><th>Status</th><th>HTTP</th><th>ID Immunization</th><th>Pesan</th><th>User</th></tr></thead><tbody>' + logRows + '</tbody></table>' +
+      '</div>';
+  }
+  async function imToggleDetail(id, btn) {
+    imClearAlert();
+    const tr = btn.closest('tr');
+    const next = tr.nextElementSibling;
+    if (next && next.classList.contains('pt-detail-row')) {
+      next.remove();
+      btn.textContent = '+';
+      return;
+    }
+    btn.textContent = '…';
+    try {
+      const res = await api('immunization/' + encodeURIComponent(id));
+      let candidates = [];
+      let candidateError = '';
+      const item = res.item || {};
+      try {
+        const kfaRes = await api('immunization/kfa-search?q=' + encodeURIComponent(item.obat || ''));
+        candidates = kfaRes.items || [];
+      } catch (err) {
+        candidateError = err.message;
+      }
+      const detailTr = document.createElement('tr');
+      detailTr.className = 'pt-detail-row';
+      detailTr.innerHTML = '<td colspan="14">' + imDetailHtml(res, candidates, candidateError) + '</td>';
+      tr.parentNode.insertBefore(detailTr, tr.nextSibling);
+      btn.textContent = '−';
+    } catch (err) {
+      btn.textContent = '+';
+      imAlert('err', 'Gagal memuat detail Imunisasi: ' + err.message);
+    }
+  }
+  async function imPickKfa(btn) {
+    imClearAlert();
+    const id = btn.getAttribute('data-id');
+    const code = btn.getAttribute('data-code') || '';
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan…';
+    try {
+      const payload = {
+        kfa_code: code,
+        kfa_name: btn.getAttribute('data-name') || '',
+        kfa_brand: btn.getAttribute('data-brand') || '',
+        kfa_type: btn.getAttribute('data-type') || ''
+      };
+      const res = await api('immunization/' + encodeURIComponent(id) + '/kfa', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+      });
+      await imLoad();
+      imAlert('ok', 'Mapping KFA disimpan: ' + code + ' (' + (res.updated || 0) + ' baris diperbarui).');
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = old;
+      imAlert('err', 'Gagal menyimpan mapping KFA: ' + err.message);
+    }
+  }
+  async function imFetchSimrs() {
+    imClearAlert();
+    const btn = $('btnImFetch');
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Mengambil dari SIMRS…';
+    try {
+      const payload = {
+        tgl_awal: $('imTglAwal').value || '',
+        tgl_akhir: $('imTglAkhir').value || ''
+      };
+      const res = await api('immunization/fetch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      await imLoad();
+      let msg = 'Fetch laporan vaksin SIMRS selesai: ' + (res.fetched || 0) + ' baris (baru ' + (res.inserted || 0) +
+        ', diperbarui ' + (res.updated || 0) + ', dilewati ' + (res.skipped || 0) + ')';
+      if (res.kfa_resolved || res.kfa_unmapped) {
+        msg += ' · KFA baru ' + (res.kfa_resolved || 0) + ', belum mapped ' + (res.kfa_unmapped || 0);
+      }
+      if (res.batch_matched) {
+        msg += ' · Batch/ED terisi ' + res.batch_matched;
+      }
+      imAlert('ok', msg + '.');
+    } catch (err) {
+      imAlert('err', 'Fetch laporan vaksin gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function imResolveKfa() {
+    imClearAlert();
+    const btn = $('btnImResolveKfa');
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Resolving KFA…';
+    try {
+      const res = await api('immunization/resolve-kfa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await imLoad();
+      let msg = 'Resolve KFA selesai: ' + (res.resolved || 0) + ' nama terpetakan, ' + (res.unmapped || 0) + ' belum ditemukan';
+      if (Array.isArray(res.unmapped_names) && res.unmapped_names.length) {
+        msg += ' (' + res.unmapped_names.join('; ') + ')';
+      }
+      imAlert((res.unmapped || 0) ? 'err' : 'ok', msg + '.');
+    } catch (err) {
+      imAlert('err', 'Resolve KFA gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function imSync(id, btn) {
+    imClearAlert();
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Menyinkronkan…';
+    try {
+      const res = await api('immunization/' + encodeURIComponent(id) + '/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await imLoad();
+      if (res.success) imAlert('ok', res.message || 'Immunization berhasil disinkronkan.');
+      else imAlert('err', 'Sync SATUSEHAT gagal: ' + (res.message || 'Kesalahan tidak diketahui.'));
+    } catch (err) {
+      imAlert('err', 'Sync SATUSEHAT gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function imSyncAll(btn) {
+    imClearAlert();
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Menyinkronkan batch…';
+    try {
+      const res = await api('immunization/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await imLoad();
+      imAlert(res.failed ? 'err' : 'ok', 'Batch SATUSEHAT selesai: ' + (res.synced || 0) + ' terkirim, ' + (res.failed || 0) + ' gagal.');
+    } catch (err) {
+      imAlert('err', 'Sync batch gagal: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+  async function openImmunization() {
+    imClearAlert();
+    $('imTglAwal').value = ptMonthStart();
+    $('imTglAkhir').value = ptToday();
+    await imLoad();
+  }
+  $('btnImFilter').addEventListener('click', imLoad);
+  $('btnImFetch').addEventListener('click', imFetchSimrs);
+  $('btnImResolveKfa').addEventListener('click', imResolveKfa);
+  $('btnImSyncAll').addEventListener('click', (e) => imSyncAll(e.currentTarget));
+  $('imSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); imLoad(); } });
+  $('imTbody').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    if (btn.classList.contains('im-pick-kfa')) { imPickKfa(btn); return; }
+    if (btn.classList.contains('im-expand')) { imToggleDetail(id, btn); return; }
+    if (btn.classList.contains('im-kfa')) {
+      const rowBtn = btn.closest('tr').querySelector('.im-expand');
+      if (rowBtn) imToggleDetail(id, rowBtn);
+      return;
+    }
+    if (btn.classList.contains('im-sync')) { imSync(id, btn); }
+  });
+
+  async function loadIntSummary() {
+    const cards = $('intSummaryCards');
+    if (!cards) return;
+    const shortLabels = {
+      composition: 'Composition',
+      eresume_extra: 'Resource Tambahan',
+      episode_of_care: 'EpisodeOfCare',
+      immunization: 'Immunization',
+      medication: 'Medication',
+      medication_request: 'MedicationRequest',
+      medication_dispense: 'MedicationDispense',
+      medication_statement: 'MedicationStatement',
+      imaging_study: 'ImagingStudy'
+    };
+    try {
+      const data = await api('satusehat/summary');
+      const resources = Array.isArray(data.resources) ? data.resources : [];
+      if (!resources.length) {
+        cards.innerHTML = '<div class="muted">Belum ada data sinkronisasi.</div>';
+      } else {
+        cards.innerHTML = resources.map((r) => {
+          const label = shortLabels[r.key] || r.label || r.key || '';
+          return '<div class="int-res-card" title="' + esc(r.label || '') + '">' +
+            '<div class="int-res-name">' + esc(label) + '</div>' +
+            '<div class="int-res-sent">' + esc(r.sent || 0) + '<small>terkirim</small></div>' +
+            '<div class="int-res-meta">' +
+              '<span class="sum-bad">Gagal ' + esc(r.failed || 0) + '</span>' +
+              '<span class="sum-wait">Menunggu ' + esc(r.waiting || 0) + '</span>' +
+              '<span class="int-res-total">Total ' + esc(r.total || 0) + '</span>' +
+            '</div>' +
+            '</div>';
+        }).join('');
+      }
+      const kfa = data.kfa || {};
+      const masterAvailable = !!kfa.master_available;
+      const sumField = (field) => resources.reduce((acc, r) => acc + (Number(r[field]) || 0), 0);
+      const totals = $('intSummaryTotals');
+      if (totals) {
+        totals.innerHTML =
+          '<span class="int-total">Total Terkirim <strong class="sum-ok">' + esc(sumField('sent')) + '</strong></span>' +
+          '<span class="int-total">Total Gagal <strong class="sum-bad">' + esc(sumField('failed')) + '</strong></span>' +
+          '<span class="int-total">Total Menunggu <strong class="sum-wait">' + esc(sumField('waiting')) + '</strong></span>';
+      }
+      const auto = data.auto || {};
+      const autoEl = $('intSummaryAuto');
+      if (autoEl) {
+        autoEl.textContent = auto.enabled ? 'Otomatis aktif' : 'Otomatis nonaktif';
+        autoEl.style.color = auto.enabled ? 'var(--ok)' : 'var(--muted)';
+      }
+      const meta = $('intSummaryMeta');
+      if (meta) {
+        let clock = data.generated_at || '—';
+        try {
+          clock = new Date(data.generated_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        } catch (e) {}
+        meta.textContent = 'Diperbarui ' + clock + ' · SIMRS ' + (auto.simrs_configured ? 'terhubung' : 'belum lengkap');
+      }
+      const kfaEl = $('intSummaryKfa');
+      if (kfaEl) {
+        const masterText = masterAvailable
+          ? 'Master KFA: ' + Number(kfa.master_total || 0).toLocaleString('id-ID') + ' produk'
+          : 'Master KFA belum diunduh';
+        if ((kfa.unmapped || 0) > 0) {
+          const names = Array.isArray(kfa.unmapped_names) ? kfa.unmapped_names : [];
+          kfaEl.innerHTML = '<span class="sum-wait">' + esc(kfa.unmapped) + ' obat belum punya KFA</span>' +
+            (names.length ? ' (' + esc(names.slice(0, 5).join(', ')) + (names.length > 5 ? ', …' : '') + ')' : '') +
+            ' · ' + esc(masterText);
+        } else {
+          kfaEl.textContent = 'KFA obat lengkap (' + (kfa.mapped || 0) + '/' + ((kfa.mapped || 0) + (kfa.unmapped || 0)) + ') · ' + masterText;
+        }
+      }
+    } catch (err) {
+      cards.innerHTML = '<div class="muted">Gagal memuat ringkasan: ' + esc(err.message) + '</div>';
+      const meta = $('intSummaryMeta');
+      if (meta) meta.textContent = '';
+    }
+  }
+
+  function isIntegrationLocation() {
+    return location.pathname.replace(/\/+$/, '').toLowerCase().endsWith('/integrasi-satusehat');
+  }
+  function syncPageFromLocation() {
+    const showIntegration = currentRole === 'admin' && isIntegrationLocation();
+    if ($('dashboardMain')) $('dashboardMain').style.display = showIntegration ? 'none' : '';
+    if ($('integrationPage')) $('integrationPage').style.display = showIntegration ? '' : 'none';
+    if (!showIntegration) {
+      document.title = 'RIS-HLS PATROL — PACS Bridge API Worklist DICOM';
+      return;
+    }
+    document.title = 'Integrasi SatuSehat — RIS-HLS PATROL';
+    const validHash = ['#prognas', '#eresume', '#immunization'];
+    const tab = validHash.includes(location.hash) ? location.hash.slice(1) : 'dicom';
+    setIntegrationTab(tab, false);
+  }
+  function integrationTabHash(tab) {
+    if (tab === 'prognas') return '#prognas';
+    if (tab === 'eresume') return '#eresume';
+    if (tab === 'immunization') return '#immunization';
+    return '';
+  }
+  async function setIntegrationTab(tab, push) {
+    const validTab = ['prognas', 'eresume', 'immunization'];
+    integrationTab = validTab.includes(tab) ? tab : 'dicom';
+    if ($('satusehat')) $('satusehat').style.display = integrationTab === 'dicom' ? '' : 'none';
+    if ($('prognastb')) $('prognastb').style.display = integrationTab === 'prognas' ? '' : 'none';
+    if ($('eresume')) $('eresume').style.display = integrationTab === 'eresume' ? '' : 'none';
+    if ($('immunization')) $('immunization').style.display = integrationTab === 'immunization' ? '' : 'none';
+    if ($('intTabDicom')) $('intTabDicom').classList.toggle('active', integrationTab === 'dicom');
+    if ($('intTabPrognas')) $('intTabPrognas').classList.toggle('active', integrationTab === 'prognas');
+    if ($('intTabEresume')) $('intTabEresume').classList.toggle('active', integrationTab === 'eresume');
+    if ($('intTabImmunization')) $('intTabImmunization').classList.toggle('active', integrationTab === 'immunization');
+    loadIntSummary();
+    if (push) {
+      const url = basePath + 'integrasi-satusehat' + integrationTabHash(integrationTab);
+      history.pushState({ integration: integrationTab }, '', url);
+    }
+    if (integrationTab === 'prognas') await openPrognasTb();
+    else if (integrationTab === 'eresume') await openEresume();
+    else if (integrationTab === 'immunization') await openImmunization();
+    else await openSatuSehat();
+  }
+  async function openIntegrationPage(tab) {
+    if (currentRole !== 'admin') return;
+    const validTab = ['prognas', 'eresume', 'immunization'];
+    const target = validTab.includes(tab) ? tab : 'dicom';
+    if (!isIntegrationLocation()) {
+      history.pushState({ integration: target }, '', basePath + 'integrasi-satusehat' + integrationTabHash(target));
+    }
+    $('dashboardMain').style.display = 'none';
+    $('integrationPage').style.display = '';
+    document.title = 'Integrasi SatuSehat — RIS-HLS PATROL';
+    await setIntegrationTab(target, false);
+  }
+  function closeIntegrationPage() {
+    if (isIntegrationLocation()) history.pushState({}, '', basePath + 'dashboard');
+    $('integrationPage').style.display = 'none';
+    $('dashboardMain').style.display = '';
+    document.title = 'RIS-HLS PATROL — PACS Bridge API Worklist DICOM';
+  }
+  async function openIntegrationSettings() {
+    await openSettings();
+    const section = $('secSatusehat');
+    if (section) section.scrollIntoView({ block: 'start' });
+  }
+  $('btnIntegration').addEventListener('click', () => openIntegrationPage('dicom'));
+  $('btnIntegrationBack').addEventListener('click', closeIntegrationPage);
+  $('btnIntSummaryRefresh').addEventListener('click', loadIntSummary);
+  $('btnKfaDownload').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = 'Mengunduh KFA…';
+    try {
+      const res = await api('kfa/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      toast('Master KFA terunduh: ' + (res.items || res.total || 0) + ' produk.', 'ok');
+      await loadIntSummary();
+    } catch (err) {
+      toast('Download KFA gagal: ' + err.message, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  });
+  $('btnKfaMatch').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = 'Mencocokkan…';
+    try {
+      const res = await api('kfa/match', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      toast('Cocokkan KFA: ' + (res.matched_count || 0) + ' nama cocok, ' +
+        (res.unmatched_count || 0) + ' belum cocok.', (res.unmatched_count || 0) ? 'err' : 'ok');
+      await loadIntSummary();
+    } catch (err) {
+      toast('Cocokkan KFA gagal: ' + err.message, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  });
+  $('btnIntegrationSettings').addEventListener('click', openIntegrationSettings);
+  $('intTabDicom').addEventListener('click', () => {
+    history.pushState({ integration: 'dicom' }, '', basePath + 'integrasi-satusehat');
+    setIntegrationTab('dicom', false);
+  });
+  $('intTabPrognas').addEventListener('click', () => {
+    history.pushState({ integration: 'prognas' }, '', basePath + 'integrasi-satusehat#prognas');
+    setIntegrationTab('prognas', false);
+  });
+  $('intTabEresume').addEventListener('click', () => {
+    history.pushState({ integration: 'eresume' }, '', basePath + 'integrasi-satusehat#eresume');
+    setIntegrationTab('eresume', false);
+  });
+  $('intTabImmunization').addEventListener('click', () => {
+    history.pushState({ integration: 'immunization' }, '', basePath + 'integrasi-satusehat#immunization');
+    setIntegrationTab('immunization', false);
+  });
+  window.addEventListener('popstate', () => { if (currentUser) syncPageFromLocation(); });
 
   $('btnOllamaTest').addEventListener('click', async () => {
     const el = $('ollamaStatus');
@@ -3712,8 +5483,19 @@ let pendingClearCallback = false;
       ollama_enabled: $('sOllamaEnabled').checked,
       ollama_url: $('sOllamaUrl').value.trim(),
       ollama_model: $('sOllamaModel').value.trim() || 'qwen3.5:9b',
-      ollama_timeout: parseInt($('sOllamaTimeout').value, 10) || 180
+      ollama_timeout: parseInt($('sOllamaTimeout').value, 10) || 180,
+      simrs_url: $('sSimrsUrl').value.trim(),
+      simrs_user: $('sSimrsUser').value.trim(),
+      dcmrouter_aet: $('sDcmrouterAet').value.trim(),
+      satusehat_days: parseInt($('sSatusehatDays').value, 10) || 7,
+      satusehat_client_id: $('sSatusehatClientId').value.trim(),
+      satusehat_org_id: $('sSatusehatOrgId').value.trim(),
+      satusehat_enabled: $('sSatusehatEnabled').checked
     };
+    const simrsPassword = $('sSimrsPassword').value.trim();
+    if (simrsPassword !== '') payload.simrs_password = simrsPassword;
+    const satusehatSecret = $('sSatusehatSecret').value.trim();
+    if (satusehatSecret !== '') payload.satusehat_client_secret = satusehatSecret;
     const newKey = $('sApiKey').value.trim();
     if (newKey !== '') payload.api_key = newKey;
     else if (pendingClearKey) payload.api_key = '';

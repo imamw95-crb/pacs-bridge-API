@@ -1,12 +1,17 @@
 pub mod audit;
 pub mod auth;
 pub mod dashboard;
+pub mod eresume;
 pub mod expertise;
+pub mod immunization;
 pub mod fallback;
 pub mod health;
 pub mod instances;
+pub mod medication;
 pub mod modalities;
+pub mod prognas_tb;
 pub mod settings;
+pub mod satusehat;
 pub mod studies;
 pub mod users;
 pub mod worklists;

@@ -9,6 +9,7 @@ implementasi PHP di root repo (`src/`, `public/index.php`).
 | PHP | Rust | Isi |
 |---|---|---|
 | `src/Config.php` | `src/pacs/config.rs` | `setting.txt` → `data/settings.json` → env `PACS_*` |
+| — | `src/pacs/satusehat.rs` | monitoring SatuSehat SIMRS → C-STORE study ke DCMROUTER Kemenkes |
 | `src/OrthancClient.php` | `src/pacs/orthanc.rs` | REST Orthanc (find, lookup, worklist, modality, job, stream) |
 | `src/WorklistService.php` | `src/pacs/worklist.rs` | MWL `Tags`, idempotent accession, nomor accession baru |
 | `src/StudyService.php` | `src/pacs/studies.rs` | pencarian study, render JPG/PNG, daftar gambar, ZIP |
@@ -76,11 +77,337 @@ dashboard memantau `count_instances` dari `GET /health` tiap 15 detik, lalu mema
 `GET /studies/recent` tanpa spinner. Auto-refresh ditahan saat viewer/zoom terbuka, sedang
 mencari, atau tab browser tidak aktif — posisi baca dan filter pengguna tidak terganggu.
 
+## SatuSehat → DICOM Router Kemenkes
+
+Mengirim study Orthanc ke **DICOM Router Kemenkes** (modality `DCMROUTER`, `10.4.0.10:11112`)
+untuk pasien yang encounter-nya sudah **terkirim** ke SatuSehat. Data diambil dari halaman
+monitoring SIMRS (`/simrs/index.php/satusehat/listener_monitoring_data/`, login form
+`/simrs/index.php/home/do_login`), bukan dari API SatuSehat langsung — router Kemenkes yang
+mengunggah DICOM/ImagingStudy.
+
+Alur:
+
+1. Login ke SIMRS lalu tarik baris monitoring status `Terkirim` (punya `id_encounter`) untuk
+   **Rajal + Ranap**, rentang hari ke belakang (default 7 hari).
+2. Cocokkan ke study Orthanc: `PatientID` = **No. RM** dan `StudyDate` = **tanggal registrasi**
+   (`dd/mm/yyyy` → `yyyymmdd`).
+3. Study tanpa `AccessionNumber` dilewati (router memakai AccessionNumber untuk mencari
+   `ServiceRequest` SatuSehat). Bila Client ID/Secret API SatuSehat diisi, bridge mengecek
+   `ServiceRequest?identifier=<AccessionNumber>` dulu — study yang belum punya ServiceRequest
+   dilewati (`tanpa_servicerequest`) dan tidak ditandai terkirim.
+4. Study yang belum pernah dikirim di-C-STORE lewat Orthanc
+   (`POST /modalities/{AET}/store`, dengan retry singkat bila router menolak asosiasi) dan
+   dicatat di `data/satusehat-sent.json` agar tidak dobel.
+
+Konfigurasi di **Pengaturan → SatuSehat** (disimpan di `data/settings.json`, tidak ikut repo;
+env `PACS_*` tetap prioritas):
+
+| Field / env | Default | Keterangan |
+|---|---|---|
+| `simrs_url` / `PACS_SIMRS_URL` | `http://10.4.0.22/simrs/index.php` | URL `index.php` SIMRS |
+| `simrs_user`, `simrs_password` / `PACS_SIMRS_USER`, `PACS_SIMRS_PASS` | — | login monitoring SIMRS |
+| `dcmrouter_aet` / `PACS_DCMROUTER_AET` | `DCMROUTER` | AE Title router di Orthanc |
+| `satusehat_client_id`, `satusehat_client_secret` / `PACS_SATUSEHAT_CLIENT_ID`, `PACS_SATUSEHAT_CLIENT_SECRET` | — | opsional; cek `ServiceRequest` SatuSehat sebelum kirim |
+| `satusehat_days` / `PACS_SATUSEHAT_DAYS` | `7` | rentang hari ke belakang (1–30) |
+| `satusehat_enabled` / `PACS_SATUSEHAT_ENABLED` | `false` | saklar cron otomatis |
+
+REST (hanya sesi login manager):
+
+| Method | Path | Fungsi |
+|---|---|---|
+| `GET` | `/satusehat/candidates?days=7` | encounter terkirim + study yang cocok (status siap/terkirim/dilewati) |
+| `POST` | `/satusehat/send` | kirim study (`study_ids` opsional, `dry_run`, `limit`, `timeout`) |
+
+Tombol **Integrasi SatuSehat** di header dashboard membuka halaman terpisah
+`/integrasi-satusehat` (hanya manager) dengan tab **DICOM Router** dan **Prognas TB**.
+
+## Prognas - Register Pasien TB (SITB)
+
+Modul register pasien TB + integrasi **EpisodeOfCare** SATUSEHAT di halaman
+**Integrasi SatuSehat → Prognas TB** (hanya manager). Data register disimpan di
+`data/prognas-tb.json` (tidak ikut repo); tidak memerlukan akses database SIMRS:
+
+- **Encounter & IHS ID** diambil dari endpoint monitoring SIMRS yang sama dengan halaman
+  `it#satusehat/monitoring_data` (`home/do_login` + `satusehat/listener_monitoring_data/`)
+  berdasarkan No. RM / Regno / tanggal registrasi.
+- **Condition ICD-10 TB (A15–A19)** dicari di SATUSEHAT lewat
+  `GET /fhir-r4/v1/Condition?encounter=Encounter/{id}` (fallback `subject=Patient/{ihs}`).
+- **EpisodeOfCare** dikirim `POST` bila `satusehat_episode_of_care_id` kosong dan `PUT` bila sudah
+  ada:
+  - `identifier` = No. Reg SITB (`http://sys-ids.kemkes.go.id/episode-of-care/{org_id}`)
+  - `status` = `active | on-hold | finished | cancelled`
+  - `type` = `TB-SO` (Tuberkulosis Sensitif Obat) / `TB-RO` (Tuberkulosis Resisten Obat),
+    system `http://terminology.kemkes.go.id/CodeSystem/episodeofcare-type`
+  - `diagnosis[0].condition.reference` = `Condition/{id}`
+  - `patient.reference` = `Patient/{IHS ID}`
+  - `period.start` = tanggal registrasi, `period.end` = tanggal selesai bila `finished`/`cancelled`
+- Field tersimpan: `satusehat_episode_of_care_id`, `satusehat_sync_status`
+  (`pending|syncing|synced|error`), `satusehat_sync_message`, `satusehat_synced_at`, plus `logs` per
+  registrasi.
+- Isi **Organization ID SatuSehat** (`satusehat_org_id` / `PACS_SATUSEHAT_ORG_ID`) di Pengaturan →
+  SatuSehat (mis. `100149111`).
+- **Otomatis**: cron `/etc/cron.d/pacs-prognas` menjalankan `pacs:sync-prognas-tb` setiap hari
+  (02:00) — menarik Register Pasien TB dari halaman SIMRS `rm_report/register_pasientb` untuk 7 hari
+  terakhir, membuat record baru di `data/prognas-tb.json`, lalu mengirim/memperbarui `EpisodeOfCare`.
+  Jalankan manual: `pacs:sync-prognas-tb --dry-run` / `--days 7` / `--limit 10` / `--force`.
+
+Endpoint (sesi login manager):
+
+| Method | Path | Fungsi |
+|---|---|---|
+| `GET` | `/prognas-tb/registrations` | daftar + filter (`tgl_awal`, `tgl_akhir`, `jenis_layanan`, `status_sync`, `search`) |
+| `GET` | `/prognas-tb/registrations/{id}` | detail pengobatan + log sync |
+| `POST` / `PUT` | `/prognas-tb/registrations[/{id}]` | tambah / edit registrasi TB & status episode |
+| `POST` | `/prognas-tb/registrations/{id}/ktp` | edit cepat No. KTP/NIK |
+| `POST` | `/prognas-tb/registrations/{id}/antihiv` | edit cepat status ANTI HIV |
+| `POST` | `/prognas-tb/registrations/{id}/sync` | kirim/perbarui `EpisodeOfCare` ke SATUSEHAT |
+| `GET` | `/prognas-tb/monitoring?tanggal=&jenis=&q=` | cari pasien/encounter dari monitoring SIMRS |
+| `GET` | `/prognas-tb/export` | unduh Excel sesuai filter aktif |
+
+## E-Resume — Resume Medis Rawat Inap (Composition)
+
+Modul tarik **E-Resume Rawat Inap** dari SIMRS (`e_rekammedik/tra_e_rekammedik`) dan
+sinkronisasi resource **Composition** (Resume Medis / Ringkasan Pulang) ke SATUSEHAT di
+halaman **Integrasi SatuSehat → E-Resume (Composition)** (hanya manager). Data disimpan di
+`data/e-resume.json` (tidak ikut repo).
+
+- **Fetch SIMRS**: login sesi SIMRS (`home/do_login`), lalu `POST
+  e_rekammedik/listener_lap_resume_ranap/` untuk daftar sesuai rentang tanggal. Kolom yang
+  diambil: `Regno`, No. RM, nama pasien, dokter DPJP, tempat tidur/unit, tanggal masuk, tanggal
+  keluar, status TTD (`Sudah`/`Belum`), tanggal verifikasi, dan diagnosa (ICD-10).
+- **Detail E-Resume**: diambil saat tombol detail/expand diklik atau otomatis sebelum sinkron
+  (`POST e_rekammedik/addtraresume_ranapedit`) — riwayat penyakit, komorbid, indikasi,
+  pemeriksaan fisik, pemeriksaan penunjang, diagnosa utama/sekunder + kode ICD-10, tindakan,
+  kondisi/alasan pulang, instruksi, diet, alergi, tanda vital, dan tindak lanjut. **Data obat
+  belum dipetakan** (dilewati).
+- **Composition SATUSEHAT**:
+  - `status` = `final` bila TTD sudah terverifikasi, selain itu `preliminary`;
+    `extension DocumentStatus` (`statusCode` + `statusTime`) mengikuti status yang sama.
+  - `type` = LOINC `34105-7` (Hospital Discharge summary) dan `category` = LOINC
+    `LP173421-1` (Report); `meta.profile` =
+    `https://fhir.kemkes.go.id/r4/StructureDefinition/Composition`; `date` dikirim UTC
+    (`+00:00`) sesuai ketentuan SATUSEHAT.
+  - `subject` = `Patient/{IHS}` dan `encounter` = `Encounter/{id}` dicocokkan dari monitoring
+    SATUSEHAT SIMRS (sama seperti Prognas TB); `author` = `Practitioner/{IHS}` dicocokkan
+    berdasarkan nama DPJP dari daftar `GET /fhir-r4/v1/PractitionerRole?organization=`.
+    Panggilan API SATUSEHAT memakai `curl` sistem (endpoint SATUSEHAT menutup handshake
+    rustls tanpa `close_notify`; Dockerfile produksi sudah memasang `curl`).
+  - `section` mengikuti pemetaan playbook rawat inap: `Anamnesis` (`TK000003`), `Pemeriksaan
+    Fisik` (`TK000007`), `Pemeriksaan Penunjang` (`TK000009`), `Diagnosis` (`TK000004`, sub
+    `78375-3` + referensi `Condition/{id}`), `Tindakan/Prosedur Medis` (`TK000005`), kondisi
+    saat meninggalkan RS (`10184-0`), rencana tindak lanjut (`8653-8`), dan diet (`42344-2`).
+    `Condition/{id}` dicocokkan berdasarkan kode ICD-10 dari `GET /fhir-r4/v1/Condition?encounter=`.
+  - `POST /fhir-r4/v1/Composition` bila belum pernah sync, `PUT /fhir-r4/v1/Composition/{id}`
+    bila `satusehat_composition_id` sudah ada.
+- **Buat Encounter dari SIMRS** (tombol **Buat Encounter** / **Buat Encounter (Batch)**):
+  untuk E-Resume yang belum punya Encounter SATUSEHAT, RIS mengambil NIK pasien dari
+  `registrasi_v2/listener_dt_mas_pasien` + `registrasi_v2/addpasienedit` lalu lookup
+  `Patient` SATUSEHAT by NIK, dan unit registrasi dari `registrasi_v2/listener_dt_mas_reg`
+  untuk menentukan class/location (`RANAP` → `IMP`/Gedung Rawat Inap, `IGD` → `EMER`/Gedung
+  IGD, lainnya → `AMB`/Gedung Rawat Jalan; Location mengikuti Master Data SatuSehat SIMRS).
+  Alur validator SATUSEHAT: `POST Encounter` status `in-progress` → `POST Condition` untuk
+  tiap ICD-10 → `PUT Encounter` status `finished` dengan diagnosis + periode
+  `tgl_masuk`–`tgl_keluar`. Encounter yang sudah ada (monitoring SIMRS atau identifier
+  `regno`) dipakai ulang; **prioritas tetap Encounter buatan SIMRS**. Pembuatan Encounter
+  oleh RIS ditunda bila tanggal keluar belum lebih dari **3 hari** (memberi waktu SIMRS
+  mengirim Encounter sendiri); NIK pasien juga dipakai untuk lookup IHS ID pasien bila
+  belum tersimpan.
+- **Resource tambahan (non-obat)** ikut dikirim setelah `Composition` berhasil:
+  `AllergyIntolerance` (dari teks alergi), `ClinicalImpression` (ringkasan klinis &
+  prognosis/kondisi pulang), `CarePlan` (instruksi pulang, kontrol, diet), `Procedure`
+  (tindakan `icd9_tp`, dicek duplikat per encounter), dan `Observation` tanda vital
+  (LOINC 8480-6/8462-4/8867-4/9279-1/8310-5/29463-7, dicek duplikat per encounter).
+  `QuestionnaireResponse` (dari PDF **Kajian Awal Rawat Inap** SIMRS; teks PDF diekstrak
+  dengan crate `pdf-extract` lalu tiap bagian bernomor dijadikan `item`). `AllergyIntolerance`
+  untuk teks “Tidak ada alergi” dikirim sebagai SNOMED `716186003` (*No known allergy*).
+  Kegagalan salah satu resource tambahan tidak membatalkan Composition dan dicatat di
+  `satusehat_extra_status` / `satusehat_extra_message`.
+- Field tersimpan: `satusehat_composition_id`, `satusehat_composition_status`,
+  `satusehat_patient_id`, `satusehat_encounter_id`, `satusehat_practitioner_id`,
+  `satusehat_condition_ids`, `satusehat_sync_status` (`pending|syncing|synced|error`),
+  `satusehat_sync_message`, `satusehat_synced_at`, `satusehat_allergy_ids`,
+  `satusehat_clinical_impression_id`, `satusehat_careplan_id`, `satusehat_procedure_ids`,
+  `satusehat_observation_ids`, `satusehat_questionnaire_response_id`,
+  `satusehat_extra_status`, `satusehat_extra_message`, `satusehat_extra_synced_at`, plus
+  `logs` per E-Resume.
+- **Otomatis**: `pacs:sync-e-resume --days 7` (butuh `satusehat_enabled=true` atau `--force`;
+  `--dry-run` melihat rencana; `--limit` membatasi jumlah). Tidak dipasang cron bawaan agar
+  sinkronisasi `preliminary` tetap lewat persetujuan petugas.
+
+Endpoint (sesi login manager):
+
+| Method | Path | Fungsi |
+|---|---|---|
+| `GET` | `/e-resume` | daftar + filter (`tgl_awal`, `tgl_akhir`, `status_sync`, `ttd`, `search`) |
+| `POST` | `/e-resume/fetch` | tarik daftar E-Resume dari SIMRS (`tgl_awal`, `tgl_akhir`, opsional `with_detail`) |
+| `GET` | `/e-resume/{id}` | detail record + log sinkron |
+| `POST` | `/e-resume/{id}/detail` | ambil/segarkan detail E-Resume dari SIMRS |
+| `POST` | `/e-resume/{id}/create-encounter` | buat Encounter SATUSEHAT dari pasien/registrasi SIMRS (`dry_run` opsional) |
+| `POST` | `/e-resume/create-encounters` | buat Encounter batch (`ids`, `limit` default 10, `dry_run`) |
+| `POST` | `/e-resume/{id}/sync` | kirim/perbarui `Composition` SATUSEHAT |
+| `POST` | `/e-resume/sync` | sinkronisasi batch (`ids` opsional, `limit` opsional) |
+
+### Diagram alur & catatan teknis E-Resume/Encounter
+
+![Alur E-Resume → Encounter → Composition SATUSEHAT](docs/satusehat-encounter-flow.svg)
+
+Detail lengkap (endpoint SIMRS, mapping Location, aturan 3 hari, error, checklist):
+[docs/SATUSEHAT-ERESUME.md](docs/SATUSEHAT-ERESUME.md).
+
+Ringkasan yang wajib diingat agen:
+
+- Prioritaskan Encounter SIMRS: cek monitoring (`simrs_find_encounter`) sebelum membuat Encounter.
+- Encounter baru RIS hanya bila tanggal keluar **> 3 hari**; jika belum → `deferred`.
+- Reuse ID yang sudah tersimpan / cocok di SATUSEHAT; jangan buat dobel.
+- Urutan SATUSEHAT: `POST Encounter (in-progress)` → `POST Condition` → `PUT Encounter (finished)`.
+- CLI range + Encounter + kirim: `pacs:sync-e-resume --from=YYYY-MM-DD --to=YYYY-MM-DD --create-encounter --limit=25`.
+
+## Imunisasi — Pengeluaran Vaksin (Immunization)
+
+Modul tarik **Laporan Pengeluaran Vaksin** dari SIMRS
+(`apotekreport/report_pengeluaranvaksin` → `export_pengeluaranvaksin?ta=...&tb=...`)
+lalu sinkronisasi resource **Immunization** ke SATUSEHAT di halaman **Integrasi SatuSehat →
+Imunisasi (Immunization)** (hanya manager). Data disimpan di `data/immunization.json`
+(tidak ikut repo).
+
+- **Fetch SIMRS**: login sesi SIMRS, unduh XLSX laporan, lalu parsing dengan crate
+  `calamine`. Kolom: `RM`, `REGNO`, `NOTA`, `TANGGAL`, `PASIEN`, `TGLLAHIR`, `ALAMAT`,
+  `OBAT` (nama vaksin), `KELOMPOK`, `JUMLAH`, `DOKTER`, `UNIT ASAL`, `PENANGGUNG`.
+  Key unik = `REGNO|NOTA|OBAT` (satu patient/nota bisa punya beberapa vaksin).
+- **Mapping KFA dari SATUSEHAT** (tidak ada kode KFA yang di-hardcode): saat fetch/sync,
+  nama vaksin dicari ke API resmi
+  `GET https://api-satusehat.kemkes.go.id/kfa-v2/products/all?product_type=MEDICATION&keyword=...`
+  memakai token SATUSEHAT, lalu dipilih kandidat terbaik (`vaccineCode.coding.system` =
+  `http://sys-ids.kemkes.go.id/kfa`). Mapping disimpan di `kfa_map` dan ditampilkan di UI;
+  jika ambigu/salah, expand baris → pilih kandidat lain secara manual
+  (`POST /immunization/{id}/kfa`).
+- **Batch & Expire Date**: saat fetch, nama vaksin dicocokkan ke
+  `farmasiorderreport/serverside_spfarmalkes`, lalu batch/ED diambil dari
+  `farmasiorderreport/listener_dt_report_ed/` (`laporan_farmasied`). Dipilih batch
+  FEFO yang fakturnya sudah masuk sebelum tanggal vaksinasi dan belum kedaluwarsa.
+  Vaksin stok program Dinkes (mis. Polio, HB Uniject, Prevenar 13 Dinkes) tidak
+  muncul di laporan pembelian sehingga lot/expiry tetap memakai default.
+- **Immunization SATUSEHAT**: `status=completed`, `vaccineCode` dari kode KFA, `patient`
+  (`IHS`), `encounter` (dicocokkan dari monitoring SIMRS untuk RANAP lalu RAJAL),
+  `occurrenceDateTime` = tanggal laporan `T00:00:00+07:00`, `performer` = `Practitioner/{IHS}`
+  (best-effort: bila nama dokter belum terdaftar di `PractitionerRole` organisasi, resource
+  tetap dikirim tanpa `performer` dan dicatat di pesan sinkron), `reasonCode` SNOMED
+  `33879002` (*Active immunization*), `protocolApplied[0].doseNumberPositiveInt=1`.
+  Validator SATUSEHAT mewajibkan `lotNumber` dan `expirationDate` walau laporan SIMRS belum
+  menyediakan batch/expiry; dipakai nilai default `TIDAK DIKETAHUI` dan `2099-12-31`
+  (dapat diisi nanti bila data batch tersedia). `POST /fhir-r4/v1/Immunization` bila belum
+  pernah sync, `PUT /fhir-r4/v1/Immunization/{id}` bila sudah ada ID.
+- Field tersimpan: `satusehat_immunization_id`, `satusehat_immunization_status`,
+  `satusehat_patient_id`, `satusehat_encounter_id`, `satusehat_practitioner_id`,
+  `satusehat_kfa_code`, `satusehat_kfa_name`, `satusehat_kfa_brand`,
+  `satusehat_kfa_type`, `satusehat_kfa_source`, `satusehat_sync_status`
+  (`pending|syncing|synced|error`), `satusehat_sync_message`, `satusehat_synced_at`,
+  `lot_number`, `expiration_date`, plus `logs` per baris.
+- **Otomatis**: `pacs:sync-immunization --days 7` (butuh `satusehat_enabled=true` atau
+  `--force`; `--dry-run`, `--limit`).
+
+Endpoint (sesi login manager):
+
+| Method | Path | Fungsi |
+|---|---|---|
+| `GET` | `/immunization` | daftar + filter (`tgl_awal`, `tgl_akhir`, `status_sync`, `kfa_status`, `search`) |
+| `POST` | `/immunization/fetch` | tarik laporan vaksin SIMRS (`tgl_awal`, `tgl_akhir`) + resolve KFA |
+| `GET` | `/immunization/kfa-search?q=` | cari kandidat kode KFA resmi di SATUSEHAT |
+| `POST` | `/immunization/resolve-kfa` | resolve otomatis semua nama vaksin yang belum terpetakan |
+| `GET` | `/immunization/{id}` | detail record + log sinkron |
+| `POST` | `/immunization/{id}/kfa` | set mapping KFA manual (`kfa_code`, `kfa_name`, `kfa_brand`, `kfa_type`) |
+| `POST` | `/immunization/{id}/sync` | kirim/perbarui `Immunization` SATUSEHAT |
+| `POST` | `/immunization/sync` | sinkronisasi batch (`ids` opsional, `limit` opsional) |
+
+## Obat E-Resume (Medication sample)
+
+Mapping nama obat dari E-Resume SIMRS (`loadlistobat_resume` jenis `terapi`, `pulang`,
+`rekon`) ke kode KFA resmi SATUSEHAT, lalu kirim sample resource
+`Medication` + `MedicationRequest` + `MedicationDispense`. Data disimpan di
+`data/medication.json` (tidak ikut repo).
+
+- **Fetch obat**: `e_rekammedik/addtraresume_ranapedit` → ambil `id_reguniq` →
+  `POST e_rekammedik/loadlistobat_resume` untuk jenis 1/2/3. Obat pulang menyimpan
+  `jumlah`, `dosis`, `frekuensi`, `cara_pemberian`. Mapping KFA di-cache per nama obat
+  (`kfa_map`) dan bisa diganti manual.
+- **Payload sample yang lolos validator SATUSEHAT**:
+  - `Medication`: `identifier` system `http://sys-ids.kemkes.go.id/medication/{org_id}`,
+    extension `MedicationType` (`http://terminology.kemkes.go.id/CodeSystem/medication-type`,
+    code `NC`), `code` KFA.
+  - `MedicationRequest`: `status=active`, `intent=order`, `medicationReference` ke
+    `Medication/{id}`, `subject`, `encounter`, `requester`, `authoredOn`,
+    `substitution.allowedBoolean=true`, `dosageInstruction.text`, `identifier` system
+    `http://sys-ids.kemkes.go.id/prescription/{org_id}`.
+  - `MedicationDispense`: `status=completed`, `medicationReference`, `subject`,
+    `context` Encounter, `performer.actor` Practitioner, `authorizingPrescription`,
+    `whenHandedOver`, `substitution.wasSubstituted=false`, `identifier` system
+    `http://sys-ids.kemkes.go.id/prescription/{org_id}`. `quantity` belum dikirim karena
+    validator SATUSEHAT menolak kode UCUM tablet yang dicoba (`{tbl}`, `1`, dsb).
+- **Sample sync** default `limit=1`; gunakan `ids` untuk memilih obat tertentu atau
+  `limit=0` untuk semua obat dalam satu E-Resume. ID resource disimpan sehingga sync
+  berikutnya memakai `PUT`.
+
+Endpoint (sesi login manager):
+
+| Method | Path | Fungsi |
+|---|---|---|
+| `GET` | `/e-resume/{id}/medications` | daftar obat E-Resume + status mapping KFA/sync |
+| `POST` | `/e-resume/{id}/medications/fetch` | tarik obat E-Resume dari SIMRS + resolve KFA |
+| `POST` | `/e-resume/{id}/medications/sync` | kirim/perbarui `Medication`, `MedicationRequest`, `MedicationDispense` (`ids`, `limit`, default 1) |
+| `GET` | `/medications/kfa-search?q=` | cari kandidat KFA obat di SATUSEHAT |
+| `POST` | `/medications/{id}/kfa` | set mapping KFA manual |
+
+### Riwayat obat RM Digital (`MedicationStatement` sample)
+
+Halaman RM Digital SIMRS (`dokter#rm_digital/transaksi_rm_digital`) menyimpan riwayat
+pemberian obat per kunjungan: `rm_digital/listener_dt_mas_pasien` (cari `id_pasien` dari RM)
+lalu `rm_digital/listener_dt_tra_resep/` (`cst_id_kunjungan` = Regno, `cst_id_pasien`).
+Baris alat kesehatan (`MEDICAL DEVICES`) difilter; nama obat dibersihkan dari sufiks bentuk
+sediaan lalu di-map ke KFA yang sama dengan obat E-Resume. Record disimpan di
+`data/medication.json` dengan `source="rm_digital"`, `nota`, `effective_date`, dan
+`dosis` (mis. `2 VIAL / 24 Jam`). Payload `MedicationStatement` yang lolos validator:
+`status=completed`, `medicationCodeableConcept` KFA, `subject`, `context` Encounter,
+`effectiveDateTime`/`dateAsserted` dari tanggal pemberian, `informationSource` Practitioner
+E-Resume, dan `dosage[0].text`. ID disimpan di `satusehat_medication_statement_id`;
+sync berikutnya memakai `PUT`.
+
+| Method | Path | Fungsi |
+|---|---|---|
+| `POST` | `/e-resume/{id}/medication-statements/fetch` | tarik riwayat obat RM Digital + resolve KFA |
+| `POST` | `/e-resume/{id}/medication-statements/sync` | kirim/perbarui `MedicationStatement` (`ids`, `limit`, default 1) |
+
+- **Obat baru tanpa KFA**: fetch mencoba resolve otomatis + keyword cadangan; bila tetap
+  tidak ketemu, record disimpan tanpa KFA dan sync berstatus `waiting_kfa`
+  ("Menunggu KFA") — tidak dianggap gagal dan tidak dikirim sampai mapping manual diisi
+  (`POST /medications/{id}/kfa`). Setelah mapping diisi, status kembali `pending` dan
+  ikut sinkron otomatis berikutnya.
+- **Ringkasan dashboard**: `GET /satusehat/summary` mengembalikan jumlah
+  terkirim/gagal/menunggu per resource (`Composition`, resource tambahan E-Resume,
+  `EpisodeOfCare`, `Immunization`, `Medication`, `MedicationRequest`,
+  `MedicationDispense`, `MedicationStatement`, `ImagingStudy`) plus status KFA.
+- **Master KFA lokal**: `POST /kfa/download` (tombol **⬇ Download KFA**) mengunduh seluruh
+  produk `MEDICATION` dari KFA SATUSEHAT (±25.000 produk, 26 halaman) ke
+  `data/kfa-master.json`; `POST /kfa/match` (tombol **Cocokkan Obat SIMRS**) mencocokkan
+  nama obat SIMRS/E-Resume/RM Digital dengan master lokal tanpa panggil API per obat.
+  Bisa juga via console `pacs:kfa-download`. Resolve KFA otomatis memakai master lokal
+  lebih dulu bila tersedia, lalu fallback ke API KFA.
+- **Otomatis**: cron `/etc/cron.d/pacs-satusehat` menjalankan DICOM tiap 15 menit serta
+  `pacs:sync-e-resume`, `pacs:sync-prognas-tb`, `pacs:sync-immunization`, dan
+  `pacs:sync-medication` tiap jam (limit 25 per eksekusi, hanya bila
+  `satusehat_enabled=true`).
+
 ## Perintah konsol
 
 ```powershell
 cargo run -- pacs:notify-studies --dry-run --latest
 cargo run -- pacs:pull-santesrv1 --dry-run --date=today
+cargo run -- pacs:send-satusehat --dry-run --days=7          # pratinjau kandidat SatuSehat
+cargo run -- pacs:sync-e-resume --dry-run --days=7           # pratinjau sinkron E-Resume/Composition
+cargo run -- pacs:sync-e-resume --from=2026-11-01 --to=2026-12-10 --create-encounter --limit=25  # kirim ulang rentang tanggal + buat Encounter
+cargo run -- pacs:create-encounters --dry-run --limit=10     # pratinjau buat Encounter dari SIMRS
+cargo run -- pacs:sync-immunization --dry-run --days=7       # pratinjau sinkron Imunisasi/Immunization
+cargo run -- pacs:sync-medication --dry-run --days=30 --limit=25  # pratinjau sinkron obat/MedicationStatement
+cargo run -- pacs:kfa-download                            # unduh master KFA obat ke data/kfa-master.json
 cargo run -- pacs:user-add perawat perawat --role=perawat   # tambah user tanpa sesi manager
 cargo run -- pacs:user-list
 cargo run -- list
@@ -98,6 +425,7 @@ Cron produksi (menggantikan `php tools/*.php`):
 ```cron
 * * * * * /opt/pacs-bridge-rust/pacs-bridge-rust pacs:pull-santesrv1 --quiet >> /var/log/pacs-pull.log 2>&1
 */2 * * * * /opt/pacs-bridge-rust/pacs-bridge-rust pacs:notify-studies --quiet >> /var/log/pacs-notify.log 2>&1
+*/15 * * * * /opt/pacs-bridge-rust/pacs-bridge-rust pacs:send-satusehat --quiet >> /var/log/pacs-satusehat.log 2>&1
 ```
 
 ## Performa (diukur, bukan klaim)
@@ -200,7 +528,9 @@ Terhadap Orthanc `10.4.0.10:8042` (read-only) dan data uji yang langsung dihapus
 - `/worklists` (POST 201 → status `sent` → DELETE → `cancelled`, order uji dihapus)
 - `/studies/recent`, `/studies?accession=`, `/studies/{key}/jpg|png|images|zip-jpg|zip`,
   `/instances/{id}/jpg|file`
-- `pacs:notify-studies --dry-run --latest`, `pacs:pull-santesrv1 --dry-run`
+- `pacs:notify-studies --dry-run --latest`, `pacs:pull-santesrv1 --dry-run`,
+  `pacs:send-satusehat --dry-run --days=7`
+- `/satusehat/candidates?days=7`, `/satusehat/send` (`dry_run`)
 - Peran `perawat` (user uji `perawat`/`perawat`): `/studies/recent` hanya `US` walau
   diminta `modality=DX`, `/studies/{acc DX}/jpg|png|images|zip*` → `403`, `/studies/{id US}/*` → `200`,
   `/instances/{instance US}/jpg` → `200`, `/instances/{instance DX}/jpg` → `403`, `/worklists`,

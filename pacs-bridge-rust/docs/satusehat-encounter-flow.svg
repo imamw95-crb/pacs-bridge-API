@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 980" width="1200" height="980" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+    <style>
+      .box { stroke: #cbd5e1; stroke-width: 1.5; rx: 10; filter: url(#shadow); }
+      .blue { fill: #eff6ff; stroke: #3b82f6; }
+      .slate { fill: #f8fafc; stroke: #64748b; }
+      .green { fill: #ecfdf5; stroke: #10b981; }
+      .amber { fill: #fffbeb; stroke: #f59e0b; }
+      .red { fill: #fef2f2; stroke: #ef4444; }
+      .title { font-size: 24px; font-weight: 700; fill: #0f172a; }
+      .sub { font-size: 13px; fill: #475569; }
+      .h { font-size: 15px; font-weight: 700; fill: #0f172a; }
+      .t { font-size: 13px; fill: #1e293b; }
+      .lbl { font-size: 12px; font-weight: 700; fill: #334155; }
+      .line { stroke: #475569; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1200" height="980" fill="#ffffff"/>
+  <text x="40" y="42" class="title">Alur E-Resume → Encounter → Composition SATUSEHAT (RIS Rust)</text>
+  <text x="40" y="65" class="sub">Aturan penting: prioritaskan Encounter buatan SIMRS; RIS hanya membuat Encounter baru bila tgl keluar sudah lebih dari 3 hari.</text>
+
+  <!-- 1 -->
+  <rect x="360" y="90" width="480" height="72" class="box blue"/>
+  <text x="600" y="118" text-anchor="middle" class="h">1. Fetch E-Resume SIMRS</text>
+  <text x="600" y="138" text-anchor="middle" class="t">e_rekammedik/tra_e_rekammedik → data/e-resume.json</text>
+  <text x="600" y="154" text-anchor="middle" class="t">field: regno, RM, nama, DPJP, tgl masuk/keluar, TTD, ICD-10</text>
+  <line x1="600" y1="162" x2="600" y2="188" class="line"/>
+
+  <!-- 2 -->
+  <rect x="360" y="190" width="480" height="70" class="box blue"/>
+  <text x="600" y="218" text-anchor="middle" class="h">2. Pilih record yang akan dikirim</text>
+  <text x="600" y="238" text-anchor="middle" class="t">Tombol per baris / Batch / CLI pacs:sync-e-resume --from --to</text>
+  <text x="600" y="254" text-anchor="middle" class="t">record status synced / error dilewati saat resume range</text>
+  <line x1="600" y1="260" x2="600" y2="286" class="line"/>
+
+  <!-- 3 -->
+  <rect x="360" y="288" width="480" height="72" class="box amber"/>
+  <text x="600" y="316" text-anchor="middle" class="h">3. satusehat_encounter_id sudah tersimpan?</text>
+  <text x="600" y="336" text-anchor="middle" class="t">jika ada → Encounter lama dipakai; tidak ada POST baru</text>
+  <line x1="840" y1="324" x2="880" y2="324" class="line"/>
+  <text x="860" y="316" text-anchor="middle" class="lbl">YA</text>
+  <line x1="600" y1="360" x2="600" y2="386" class="line"/>
+  <text x="612" y="378" class="lbl">TIDAK</text>
+
+  <!-- right reuse existing id -->
+  <rect x="882" y="290" width="278" height="68" class="box green"/>
+  <text x="1021" y="316" text-anchor="middle" class="h">Pakai Encounter tersimpan</text>
+  <text x="1021" y="336" text-anchor="middle" class="t">lanjut ke langkah 8 (Sync Composition)</text>
+
+  <!-- 4 -->
+  <rect x="360" y="388" width="480" height="74" class="box slate"/>
+  <text x="600" y="416" text-anchor="middle" class="h">4. Cek monitoring SIMRS (prioritas utama)</text>
+  <text x="600" y="436" text-anchor="middle" class="t">simrs_find_encounter(rm, regno, tanggal, "RANAP")</text>
+  <text x="600" y="452" text-anchor="middle" class="t">SIMRS sudah punya ID Encounter?</text>
+  <line x1="840" y1="425" x2="880" y2="425" class="line"/>
+  <text x="860" y="417" text-anchor="middle" class="lbl">YA</text>
+  <line x1="600" y1="462" x2="600" y2="488" class="line"/>
+  <text x="612" y="480" class="lbl">TIDAK</text>
+
+  <rect x="882" y="390" width="278" height="68" class="box green"/>
+  <text x="1021" y="416" text-anchor="middle" class="h">reused-simrs</text>
+  <text x="1021" y="436" text-anchor="middle" class="t">pakai ID Encounter SIMRS → langkah 8</text>
+
+  <!-- 5 -->
+  <rect x="360" y="490" width="480" height="76" class="box amber"/>
+  <text x="600" y="518" text-anchor="middle" class="h">5. Tanggal keluar sudah lewat &gt; 3 hari?</text>
+  <text x="600" y="538" text-anchor="middle" class="t">acuan: record.tanggal / tgl_keluar (hari ini - 4 hari)</text>
+  <text x="600" y="554" text-anchor="middle" class="t">Contoh: hari ini 15 Des → Dec 10 boleh, Dec 12 ditunda</text>
+  <line x1="840" y1="528" x2="880" y2="528" class="line"/>
+  <text x="860" y="520" text-anchor="middle" class="lbl">BELUM</text>
+  <line x1="600" y1="566" x2="600" y2="592" class="line"/>
+  <text x="612" y="584" class="lbl">SUDAH</text>
+
+  <rect x="882" y="490" width="278" height="76" class="box red"/>
+  <text x="1021" y="516" text-anchor="middle" class="h">DITUNDA (deferred)</text>
+  <text x="1021" y="536" text-anchor="middle" class="t">beri waktu SIMRS membuat</text>
+  <text x="1021" y="552" text-anchor="middle" class="t">Encounter; tidak ada POST</text>
+
+  <!-- 6 -->
+  <rect x="360" y="594" width="480" height="82" class="box blue"/>
+  <text x="600" y="622" text-anchor="middle" class="h">6. Siapkan data pendukung</text>
+  <text x="600" y="642" text-anchor="middle" class="t">NIK dari registrasi_v2 → Patient IHS (by NIK)</text>
+  <text x="600" y="658" text-anchor="middle" class="t">find_practitioner (DPJP) + plan class/location dari listener_dt_mas_reg</text>
+  <text x="600" y="672" text-anchor="middle" class="t">RANAP→IMP / IGD→EMER / lain→AMB (Location Master SatuSehat SIMRS)</text>
+  <line x1="600" y1="676" x2="600" y2="702" class="line"/>
+
+  <!-- 7 -->
+  <rect x="360" y="704" width="480" height="94" class="box green"/>
+  <text x="600" y="732" text-anchor="middle" class="h">7. Buat Encounter baru (urutan wajib validator)</text>
+  <text x="600" y="752" text-anchor="middle" class="t">POST /Encounter status in-progress</text>
+  <text x="600" y="768" text-anchor="middle" class="t">POST /Condition untuk tiap ICD-10 (encounter ref)</text>
+  <text x="600" y="784" text-anchor="middle" class="t">PUT /Encounter status finished + diagnosis + periode</text>
+  <line x1="600" y1="798" x2="600" y2="824" class="line"/>
+
+  <!-- 8 -->
+  <rect x="360" y="826" width="480" height="82" class="box green"/>
+  <text x="600" y="854" text-anchor="middle" class="h">8. Sync Composition E-Resume</text>
+  <text x="600" y="874" text-anchor="middle" class="t">POST/PUT /Composition + resource tambahan</text>
+  <text x="600" y="890" text-anchor="middle" class="t">simpan ID, status synced/error + pesan; dashboard ringkasan update</text>
+
+  <!-- note box bottom-left -->
+  <rect x="30" y="850" width="290" height="100" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="46" y="874" class="h">Catatan untuk agen</text>
+  <text x="46" y="894" class="t">• Jangan buat Encounter dobel.</text>
+  <text x="46" y="912" class="t">• Encounter finished wajib diagnosis.</text>
+  <text x="46" y="930" class="t">• Condition wajib reference Encounter.</text>
+  <text x="46" y="948" class="t">• Detail: docs/SATUSEHAT-ERESUME.md</text>
+</svg>

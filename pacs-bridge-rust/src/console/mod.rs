@@ -1,3 +1,10 @@
-﻿mod notify_studies;
+﻿mod create_encounters;
+mod kfa_download;
+mod notify_studies;
 mod pull_santesrv1;
+mod send_satusehat;
+mod sync_eresume;
+mod sync_immunization;
+mod sync_medication;
+mod sync_prognas_tb;
 mod users;

@@ -35,6 +35,38 @@ pub fn notify_state_file() -> PathBuf {
     data_dir().join("notify-state.json")
 }
 
+pub fn satusehat_state_file() -> PathBuf {
+    data_dir().join("satusehat-sent.json")
+}
+
+pub fn prognas_tb_file() -> PathBuf {
+    data_dir().join("prognas-tb.json")
+}
+
+pub fn eresume_file() -> PathBuf {
+    data_dir().join("e-resume.json")
+}
+
+pub fn immunization_file() -> PathBuf {
+    data_dir().join("immunization.json")
+}
+
+pub fn medication_file() -> PathBuf {
+    data_dir().join("medication.json")
+}
+
+pub fn kfa_master_file() -> PathBuf {
+    data_dir().join("kfa-master.json")
+}
+
+pub fn practitioner_map_file() -> PathBuf {
+    data_dir().join("practitioner-map.json")
+}
+
+pub fn patient_ihs_cache_file() -> PathBuf {
+    data_dir().join("patient-ihs-cache.json")
+}
+
 pub fn expertise_dir() -> PathBuf {
     data_dir().join("expertise")
 }

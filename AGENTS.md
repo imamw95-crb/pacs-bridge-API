@@ -44,7 +44,7 @@ Ringkas di bawah; tabel lengkap per file: `docs/REF-LINGKUNGAN.md` §2.
 | `deploy/` | `deploy.sh`, `cron-pacs-pull`, `cron-pacs-notify`, `nginx-pacs-bridge.conf`, `README.md`; `orthanc/` = stack compose Orthanc di server (container `orthanc` + `orthanc-proxy`) + unit systemd `orthanc-compose.service` & watchdog tiap 2 menit |
 | `integrations/codeigniter/` | adapter CI3 + CI4 (mode A Bridge API / mode B Orthanc) |
 | `docs/` | `REF-*.md` (detail AGENTS.md), `API-KEY-SIMRS.html/pdf` |
-| `pacs-bridge-rust/` | Rewrite **Laravel for Rust** dari bridge PHP (API + dashboard + worker cron); peta file & perintah di `pacs-bridge-rust/README.md` |
+| `pacs-bridge-rust/` | Rewrite **Laravel for Rust** dari bridge PHP (API + dashboard + worker cron); peta file & perintah di `pacs-bridge-rust/README.md`; catatan E-Resume/Encounter SATUSEHAT + diagram di `pacs-bridge-rust/docs/SATUSEHAT-ERESUME.md` |
 | `API.md` / `PACS-ORTHANC.md` | referensi REST API / temuan server (besar — grep dulu) |
 | `setting.txt`, `data/settings.json` | config client (dibaca `src/Config.php`) / runtime dashboard |
 | `dicom-probe.py` | C-ECHO, MWL C-FIND, Study Root C-FIND |
@@ -182,6 +182,7 @@ Di Laragon: docroot → folder `public/`.
 | Referensi REST API lengkap | `API.md` |
 | Temuan/quirk server PACS | `PACS-ORTHANC.md` |
 | Dokumentasi API key untuk tim SIMRS | `docs/API-KEY-SIMRS.pdf` (sumber `.html`) |
+| Rust SATUSEHAT E-Resume/Composition & Encounter (diagram, aturan 3 hari, prioritas SIMRS) | `pacs-bridge-rust/README.md`, `pacs-bridge-rust/docs/SATUSEHAT-ERESUME.md`, `pacs-bridge-rust/docs/satusehat-encounter-flow.svg` |
 
 ## 9. Jebakan yang sering bikin salah simpul
 
@@ -196,3 +197,5 @@ Di Laragon: docroot → folder `public/`.
 - **Dokumentasi ikut berubah** — fitur baru → `README.md` §Fitur + `API.md`/`docs/REF-API.md`; `API-KEY-SIMRS.html` berubah → cetak ulang PDF.
 - **Data uji wajib bersih** — order/user/draf expertise uji dihapus; kalau user minta "nanti", catat di jawaban akhir.
 - **Kredensial** — jangan simpan token/password di repo, log, atau `.git/config`; token yang tampil di chat → minta user rotate.
+- **Encounter SATUSEHAT dari RIS** — jangan buat dobel: cek `simrs_find_encounter` dulu, pakai ID yang sudah ada; RIS hanya membuat Encounter baru bila tgl keluar E-Resume **> 3 hari** (`deferred` bila belum). Urutan wajib: `POST Encounter in-progress` → `POST Condition` → `PUT Encounter finished`. Diagram & detail: `pacs-bridge-rust/docs/SATUSEHAT-ERESUME.md`.
+- **Patient IHS SATUSEHAT** — cache lokal `data/patient-ihs-cache.json` per No. RM → `GET /Patient` by NIK (`nik-ibu` + `birthdate` untuk bayi) → fallback `POST /Patient` Create by NIK/nik-ibu. Status gagal dibedakan `INVALID_NIK`, `INCOMPLETE_DEMOGRAPHICS`, `NIK_NOT_FOUND_MPI` (jangan retry otomatis), `RETRY_ERROR` (boleh retry); kode wilayah Kemendagri di-resolve dari SIMRS `satusehat/serverside_*`, form bayi via `registrasi_v2/addpasienedit_bayilahir`.

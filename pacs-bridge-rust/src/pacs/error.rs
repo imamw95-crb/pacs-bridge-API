@@ -69,6 +69,7 @@ impl BridgeError {
             405 => "Method tidak didukung",
             409 => "Konflik accession",
             500 => "Internal error",
+            502 if self.code.starts_with("SIMRS") => "SIMRS error",
             502 => "Orthanc error",
             503 => "Fitur tidak tersedia",
             _ => "Error",

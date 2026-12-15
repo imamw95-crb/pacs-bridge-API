@@ -372,6 +372,32 @@ impl OrthancClient {
             .to_owned())
     }
 
+    /// C-STORE resource Orthanc ke modality lain (mis. DICOM Router Kemenkes).
+    pub async fn modality_store(
+        &self,
+        modality: &str,
+        resources: Vec<Value>,
+        timeout: u64,
+    ) -> Result<String, OrthancError> {
+        let value = self
+            .json(
+                "POST",
+                &format!("/modalities/{}/store", encode(modality)),
+                Some(serde_json::json!({
+                    "Resources": resources,
+                    "Synchronous": false,
+                    "Timeout": timeout,
+                })),
+            )
+            .await?;
+
+        Ok(value
+            .get("ID")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned())
+    }
+
     pub async fn job(&self, id: &str) -> Result<Value, OrthancError> {
         self.json("GET", &format!("/jobs/{}", encode(id)), None)
             .await

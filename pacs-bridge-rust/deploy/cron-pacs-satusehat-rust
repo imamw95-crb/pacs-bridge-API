@@ -1,0 +1,19 @@
+# /etc/cron.d/pacs-satusehat — kirim study & resource SATUSEHAT otomatis.
+#
+# Dipasang otomatis oleh pacs-bridge-rust/deploy/deploy-rust.sh.
+# Hanya aktif bila `satusehat_enabled=true` di Pengaturan (data/settings.json) dan
+# URL/username/password SIMRS sudah diisi. Data SIMRS diambil 7 hari ke belakang
+# (ubah lewat Pengaturan → SatuSehat → Rentang hari).
+# Study yang sudah dikirim dicatat di /opt/pacs-bridge/data/satusehat-sent.json.
+# Log: /var/log/pacs-satusehat.log
+
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# DICOM Router: tiap 15 menit
+*/15 * * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:send-satusehat --quiet >> /var/log/pacs-satusehat.log 2>&1
+# Resource SATUSEHAT: E-Resume, Prognas TB, Immunization, Medication/MedicationStatement (bergiliran tiap jam)
+5 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-er.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-e-resume --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
+10 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-pt.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
+15 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-im.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-immunization --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
+20 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-med.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-medication --quiet --days 30 --limit 25 >> /var/log/pacs-satusehat.log 2>&1

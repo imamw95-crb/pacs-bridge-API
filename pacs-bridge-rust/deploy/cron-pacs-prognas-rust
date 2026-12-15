@@ -1,0 +1,12 @@
+# /etc/cron.d/pacs-prognas — tarik Register TB SIMRS + kirim EpisodeOfCare SATUSEHAT harian.
+#
+# Dipasang otomatis oleh pacs-bridge-rust/deploy/deploy-rust.sh.
+# Hanya aktif bila `satusehat_enabled=true` di Pengaturan dan kredensial SIMRS/SATUSEHAT terisi.
+# Data Register TB diambil dari halaman SIMRS rm_report/register_pasientb (7 hari terakhir)
+# dan record yang sudah ada di data/prognas-tb.json disinkronkan ulang bila belum "synced".
+# Log: /var/log/pacs-prognas.log
+
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+
+0 2 * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet >> /var/log/pacs-prognas.log 2>&1

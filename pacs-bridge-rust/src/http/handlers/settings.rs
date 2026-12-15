@@ -23,6 +23,10 @@ pub async fn show(Extension(context): Extension<AuthContext>) -> Result<Response
         object.remove("has_api_key");
         object.remove("callback_key");
         object.remove("has_callback_key");
+        object.remove("simrs_password");
+        object.remove("has_simrs_password");
+        object.remove("satusehat_client_secret");
+        object.remove("has_satusehat_client_secret");
     }
 
     let bridge = Bridge::from_setting_file();

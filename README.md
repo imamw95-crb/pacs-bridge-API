@@ -237,6 +237,7 @@ Konfigurasi bisa dioverride lewat environment:
 | [`AGENTS.md`](AGENTS.md) | aturan kerja developer/agent (ringkas; detail di `docs/REF-*.md`) |
 | [`docs/REF-API.md`](docs/REF-API.md), [`REF-DASHBOARD.md`](docs/REF-DASHBOARD.md), [`REF-OPERASIONAL.md`](docs/REF-OPERASIONAL.md), [`REF-CI.md`](docs/REF-CI.md), [`REF-DEPLOY.md`](docs/REF-DEPLOY.md), [`REF-LINGKUNGAN.md`](docs/REF-LINGKUNGAN.md) | rujukan detail per topik (dibaca sesuai kebutuhan) |
 | [`deploy/README.md`](deploy/README.md) | deploy container + cron tarikan study |
+| [`pacs-bridge-rust/README.md`](pacs-bridge-rust/README.md), [`pacs-bridge-rust/docs/SATUSEHAT-ERESUME.md`](pacs-bridge-rust/docs/SATUSEHAT-ERESUME.md) | bridge versi **Rust**: perintah, alur & diagram E-Resume/Encounter/Composition SATUSEHAT (prioritas SIMRS, aturan 3 hari) |
 
 ## Contoh singkat (program)
 

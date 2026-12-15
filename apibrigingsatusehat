@@ -1,0 +1,19 @@
+dokumentasi api briging 1 sehat 
+dari simrs ambil di 
+http://10.4.0.22/simrs/index.php/it#satusehat/monitoring_data
+pake  login 202307056 pas Warofdemon3
+
+abil id 	RM	Regno	Nama	Tanggal Reg.	DPJP	ID Encounter	Tipe	Status	Terkirim
+1	A013267	A261202635	MADARIH BIN ARBAN	07/12/2026	dr. Dini Hari Anggraini, Sp.P	329f6ecc-1e79-4894-a98f-a27cb97e7ac6	Rajal	finished
+ambil yg terkirim aj 
+dari aplikasi ini kirim ke satu sehat ke dicomrouter kemenkes cek di doker masih 1 server 
+
+api satusehat
+Organization ID
+100149111
+Client ID
+IVwLKgFDGl6pSooc7VNzXbT3j4CpyidjwbMx3RYJWABWR1q4
+Client Secret
+vTsnwGlaq9pssDJkTBkNK3A46b6WAdQab8DLOAM06WTYgzxPpcZO5OcD3f3d50iK
+
+dokumentasi kemenkeshttps://satusehat.kemkes.go.id/platform/docs/id/dicom-system/dicom-router/
