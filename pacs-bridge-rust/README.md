@@ -392,9 +392,36 @@ sync berikutnya memakai `PUT`.
   Bisa juga via console `pacs:kfa-download`. Resolve KFA otomatis memakai master lokal
   lebih dulu bila tersedia, lalu fallback ke API KFA.
 - **Otomatis**: cron `/etc/cron.d/pacs-satusehat` menjalankan DICOM tiap 15 menit serta
-  `pacs:sync-e-resume`, `pacs:sync-prognas-tb`, `pacs:sync-immunization`, dan
-  `pacs:sync-medication` tiap jam (limit 25 per eksekusi, hanya bila
-  `satusehat_enabled=true`).
+  `pacs:sync-e-resume`, `pacs:sync-prognas-tb`, `pacs:sync-immunization`,
+  `pacs:sync-medication`, `pacs:sync-hiv`, dan `pacs:sync-gizi` tiap jam (limit 25 per
+  eksekusi, hanya bila `satusehat_enabled=true`). Semua worker resource memakai **satu
+  flock global** (`/tmp/pacs-satusehat-worker.lock`) sehingga berjalan berurutan, bukan
+  paralel.
+- **Rate limit/429**: request ke `api-satusehat.kemkes.go.id` di-throttle otomatis minimal
+  1 request/detik per proses (`PACS_SATUSEHAT_MIN_INTERVAL_MS`, default `1000`) dan HTTP 429
+  di-retry otomatis hingga 3x dengan jeda 60 detik (`PACS_SATUSEHAT_429_RETRIES`,
+  `PACS_SATUSEHAT_429_BACKOFF_SECS`). Jalankan worker massal satu per satu agar tidak
+  menembus kuota SATUSEHAT.
+
+## Instruksi Gizi — Transaksi Gizi Ranap (ServiceRequest)
+
+- **Sumber SIMRS**: halaman `gizi/transaksi_gizi`; AJAX `POST /gizi/listener_dt_mas_gizi/`
+  (sesi login SIMRS + `X-Requested-With: XMLHttpRequest`) berisi pasien rawat inap aktif
+  dengan order diet: `No.Reg`, `RM`, `Nama`, `Umur`, `Ranap/Ruangan`, `Diet` (mis.
+  `NASI-TKTP`, `BUBUR-DM`), `Diagnosa`, `DPJP`, `Penjamin`, `id_reguniq`, `id`.
+- **Resource SATUSEHAT**: `ServiceRequest` (profil SATUSEHAT tidak memiliki `NutritionOrder`)
+  dengan `category` SNOMED `386373004` (Nutrition therapy), `code` SNOMED `182922004`
+  (Dietary regime) + teks diet, `performer` Organization, `requester` Practitioner DPJP,
+  terhubung ke `Patient`/`Encounter` (Encounter monitoring/E-Resume dipakai ulang; bila
+  belum ada dibuat `in-progress`). Idempotensi lewat `identifier` system
+  `http://sys-ids.kemkes.go.id/servicerequest/{org_id}` value `gizi-{id_reguniq}`.
+- **Data lokal**: `data/gizi-orders.json`; kolom status `satusehat_sync_status` dan
+  `satusehat_service_request_id`.
+- **Endpoint**: `GET /gizi/orders`, `POST /gizi/fetch`, `POST /gizi/sync`,
+  `GET /gizi/orders/{id}`, `POST /gizi/orders/{id}/sync`; UI tab **Instruksi Gizi** di
+  halaman Integrasi SatuSehat.
+- **Cron**: `pacs:sync-gizi --quiet --limit 25` menit `:30` tiap jam (lock global worker).
+  Manual: `pacs:sync-gizi --force --limit 25` / `--dry-run`.
 
 ## Perintah konsol
 
@@ -407,6 +434,7 @@ cargo run -- pacs:sync-e-resume --from=2026-11-01 --to=2026-12-10 --create-encou
 cargo run -- pacs:create-encounters --dry-run --limit=10     # pratinjau buat Encounter dari SIMRS
 cargo run -- pacs:sync-immunization --dry-run --days=7       # pratinjau sinkron Imunisasi/Immunization
 cargo run -- pacs:sync-medication --dry-run --days=30 --limit=25  # pratinjau sinkron obat/MedicationStatement
+cargo run -- pacs:sync-gizi --dry-run --limit=25              # pratinjau sinkron Instruksi Gizi/ServiceRequest
 cargo run -- pacs:kfa-download                            # unduh master KFA obat ke data/kfa-master.json
 cargo run -- pacs:user-add perawat perawat --role=perawat   # tambah user tanpa sesi manager
 cargo run -- pacs:user-list

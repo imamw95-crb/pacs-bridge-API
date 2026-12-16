@@ -5,6 +5,7 @@ pub mod eresume;
 pub mod expertise;
 pub mod immunization;
 pub mod fallback;
+pub mod gizi;
 pub mod health;
 pub mod hiv;
 pub mod instances;

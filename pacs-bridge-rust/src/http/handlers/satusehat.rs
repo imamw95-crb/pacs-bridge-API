@@ -11,6 +11,7 @@ use crate::pacs::audit;
 use crate::pacs::auth::{self, AuthContext};
 use crate::pacs::eresume::{ResumeFilter, ResumeService};
 use crate::pacs::error::BridgeError;
+use crate::pacs::gizi::{GiziFilter, GiziService};
 use crate::pacs::immunization::{ImmunizationFilter, ImmunizationService};
 use crate::pacs::hiv::{HivFilter, HivService};
 use crate::pacs::medication::MedicationService;
@@ -88,6 +89,7 @@ pub async fn summary(
     let immunization_items = ImmunizationService::new().list(&ImmunizationFilter::default());
     let medication_items = MedicationService::new().all_records();
     let hiv_items = HivService::new().list(&HivFilter::default());
+    let gizi_items = GiziService::new().list(&GiziFilter::default());
 
     let (er_sent, er_failed, er_waiting) = status_counts(&eresume_items);
     let (pt_sent, pt_failed, pt_waiting) = status_counts(&prognas_items);
@@ -110,6 +112,7 @@ pub async fn summary(
         "rm_digital",
     );
     let (hiv_sent, hiv_failed, hiv_waiting) = status_counts(&hiv_items);
+    let (gizi_sent, gizi_failed, gizi_waiting) = status_counts(&gizi_items);
 
     let mut extra_sent = 0u64;
     let mut extra_failed = 0u64;
@@ -248,6 +251,14 @@ pub async fn summary(
             hiv_failed,
             hiv_waiting,
             "Encounter + Condition HIV (ICD-10 B20-B24)",
+        ),
+        resource_row(
+            "gizi",
+            "Instruksi Gizi (ServiceRequest)",
+            gizi_sent,
+            gizi_failed,
+            gizi_waiting,
+            "Order diet aktif rawat inap SIMRS",
         ),
         resource_row(
             "imaging_study",

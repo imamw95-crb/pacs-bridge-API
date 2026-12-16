@@ -138,7 +138,7 @@ Error yang sering muncul:
 | `NIK tidak valid ...` (`INVALID_NIK`) | NIK kosong/bukan 16 digit/angka dummy (`000...`/`999...`); perbaiki master pasien |
 | `Data demografi pasien belum lengkap ...` (`INCOMPLETE_DEMOGRAPHICS`) | Nama/tanggal lahir/gender/4 kode wilayah Kemendagri kosong; lengkapi master SIMRS |
 | `Patient tidak ditemukan di MPI ...` (`NIK_NOT_FOUND_MPI`) | `GET /Patient` kosong dan `POST /Patient` ditolak Dukcapil; cek `OperationOutcome`, perbaiki nama/NIK/wilayah, laporkan ke RM/TPPRJ |
-| `Error transport/API SatuSehat ...` (`RETRY_ERROR`) | Gangguan jaringan/429/5xx; boleh retry dengan backoff |
+| `Error transport/API SatuSehat ...` (`RETRY_ERROR`) | Gangguan jaringan/429/5xx; boleh retry dengan backoff. Worker kini throttle 1 req/detik + retry otomatis 429 (env `PACS_SATUSEHAT_MIN_INTERVAL_MS`, `PACS_SATUSEHAT_429_RETRIES`, `PACS_SATUSEHAT_429_BACKOFF_SECS`) dan cron memakai satu lock global agar worker berurutan |
 | `Code not found: 'O631' ...` | ICD-10 di SIMRS format tanpa titik/kode tidak valid; gunakan pemetaan kanonik `O63.1`, dsb. |
 | `Diagnosa (ICD-10) E-Resume kosong` | E-Resume belum diisi diagnosa; Encounter finished tidak bisa dibuat |
 | `Condition diagnosa belum tersedia` | Encounter ada tetapi Condition ICD-10 belum dikirim; cek Condition/encounter |

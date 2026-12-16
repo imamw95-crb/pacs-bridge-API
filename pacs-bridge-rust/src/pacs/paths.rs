@@ -47,6 +47,10 @@ pub fn hiv_register_file() -> PathBuf {
     data_dir().join("hiv-register.json")
 }
 
+pub fn gizi_orders_file() -> PathBuf {
+    data_dir().join("gizi-orders.json")
+}
+
 pub fn eresume_file() -> PathBuf {
     data_dir().join("e-resume.json")
 }

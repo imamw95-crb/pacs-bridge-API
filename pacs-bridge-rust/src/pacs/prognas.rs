@@ -1,7 +1,5 @@
 use std::path::PathBuf;
-use std::time::Duration;
 
-use laravel::http::client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -870,22 +868,19 @@ async fn sync_record(
         )
     };
 
-    let request = client::post(&url);
-    let request = if action == "POST" {
-        request
-    } else {
-        client::put(&url)
-    };
-    let response = request
-        .header("Authorization", format!("Bearer {token}"))
-        .accept_json()
-        .json(payload)
-        .timeout(Duration::from_secs(30))
+    let body = serde_json::to_string(&payload)
+        .map_err(|error| (0u16, format!("Gagal encode payload EpisodeOfCare: {error}")))?;
+    let headers = vec![
+        ("Authorization".to_owned(), format!("Bearer {token}")),
+        ("Accept".to_owned(), "application/json".to_owned()),
+        ("Content-Type".to_owned(), "application/json".to_owned()),
+    ];
+    let response = crate::pacs::ss_http::request(action, &url, &headers, Some(&body), 30)
         .await
         .map_err(|error| (0u16, format!("Koneksi ke API SATUSEHAT gagal: {error}")))?;
 
-    let status = response.status().as_u16();
-    let body = response.text().to_string();
+    let status = response.status;
+    let body = response.body;
     let decoded: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     if !(200..300).contains(&status) {
         return Err((status, extract_fhir_error(&decoded, &body, status)));
@@ -994,26 +989,37 @@ fn build_episode_payload(
 }
 
 async fn satusehat_token(config: &SatusehatConfig) -> Result<String, BridgeError> {
-    let mut form = std::collections::BTreeMap::new();
-    form.insert("client_id".to_owned(), config.client_id.trim().to_owned());
-    form.insert("client_secret".to_owned(), config.client_secret.trim().to_owned());
-    let response = client::post(format!(
-        "{SATUSEHAT_BASE}/oauth2/v1/accesstoken?grant_type=client_credentials"
-    ))
-    .form(&form)
-    .timeout(Duration::from_secs(30))
+    let body = format!(
+        "client_id={}&client_secret={}",
+        encode(config.client_id.trim()),
+        encode(config.client_secret.trim())
+    );
+    let headers = vec![
+        (
+            "Content-Type".to_owned(),
+            "application/x-www-form-urlencoded".to_owned(),
+        ),
+        ("Accept".to_owned(), "application/json".to_owned()),
+    ];
+    let response = crate::pacs::ss_http::request(
+        "POST",
+        &format!("{SATUSEHAT_BASE}/oauth2/v1/accesstoken?grant_type=client_credentials"),
+        &headers,
+        Some(&body),
+        30,
+    )
     .await
     .map_err(|error| {
         BridgeError::new(502, "SATUSEHAT_CONNECTION", format!("Koneksi ke API SATUSEHAT gagal: {error}"))
     })?;
-    if !response.successful() {
+    if !(200..300).contains(&response.status) {
         return Err(BridgeError::new(
             502,
             "SATUSEHAT_AUTH_FAILED",
-            format!("Autentikasi API SATUSEHAT gagal (HTTP {}).", response.status().as_u16()),
+            format!("Autentikasi API SATUSEHAT gagal (HTTP {}).", response.status),
         ));
     }
-    let value: Value = response.json().map_err(|error| {
+    let value: Value = serde_json::from_str(&response.body).map_err(|error| {
         BridgeError::new(502, "SATUSEHAT_API_ERROR", format!("Respons token SATUSEHAT tidak valid: {error}"))
     })?;
     value
@@ -1040,19 +1046,20 @@ async fn find_condition(
             encode(&format!("Patient/{ihs}"))
         ));
     }
+    let headers = vec![
+        ("Authorization".to_owned(), format!("Bearer {token}")),
+        ("Accept".to_owned(), "application/json".to_owned()),
+    ];
     for url in urls {
-        let response = client::get(&url)
-            .header("Authorization", format!("Bearer {token}"))
-            .accept_json()
-            .timeout(Duration::from_secs(30))
+        let response = crate::pacs::ss_http::request("GET", &url, &headers, None, 30)
             .await
             .map_err(|error| {
                 BridgeError::new(502, "SATUSEHAT_CONNECTION", format!("Koneksi ke API SATUSEHAT gagal: {error}"))
             })?;
-        if !response.successful() {
+        if !(200..300).contains(&response.status) {
             continue;
         }
-        let value: Value = match response.json() {
+        let value: Value = match serde_json::from_str(&response.body) {
             Ok(value) => value,
             Err(_) => continue,
         };

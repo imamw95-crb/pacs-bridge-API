@@ -434,6 +434,62 @@ impl SimrsHivRow {
     }
 }
 
+/// Satu baris order diet aktif dari halaman SIMRS `gizi/transaksi_gizi`.
+#[derive(Debug, Clone, Default)]
+pub struct SimrsGiziRow {
+    pub nama: String,
+    pub umur: String,
+    pub ranap: String,
+    pub ruangan: String,
+    pub diet_raw: String,
+    pub rm: String,
+    pub regno: String,
+    pub tanggal_reg: String,
+    pub jam_reg: String,
+    pub dpjp: String,
+    pub penjamin: String,
+    pub id_reguniq: String,
+    pub id_gizmaspasien: String,
+    pub id_tradiet: String,
+    pub ket: String,
+}
+
+impl SimrsGiziRow {
+    fn from_value(row: &Value) -> Option<Self> {
+        let cells = row.as_array()?;
+        let cell = |index: usize| -> String {
+            cells
+                .get(index)
+                .map(value_text)
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        };
+        let rm = cell(6);
+        let regno = cell(7);
+        if rm.is_empty() || regno.is_empty() {
+            return None;
+        }
+        Some(Self {
+            nama: cell(1),
+            umur: cell(2),
+            ranap: cell(3),
+            ruangan: cell(4),
+            diet_raw: cell(5),
+            rm,
+            regno,
+            tanggal_reg: cell(8),
+            jam_reg: cell(9),
+            dpjp: cell(10),
+            penjamin: cell(11),
+            id_reguniq: cell(13),
+            id_gizmaspasien: cell(14),
+            id_tradiet: cell(15),
+            ket: cell(16),
+        })
+    }
+}
+
 /// Kandidat study Orthanc yang cocok dengan encounter SIMRS yang sudah terkirim.
 #[derive(Debug, Clone, Default)]
 pub struct Candidate {
@@ -1050,6 +1106,39 @@ pub(crate) async fn simrs_hiv_registrations(
     }
     Err(last_error.unwrap_or_else(|| {
         BridgeError::new(502, "SIMRS_CONNECTION", "Gagal mengambil data Register HIV SIMRS.")
+    }))
+}
+
+/// Ambil order diet aktif rawat inap dari halaman SIMRS `gizi/transaksi_gizi`.
+pub(crate) async fn simrs_gizi_orders(
+    config: &SatusehatConfig,
+) -> Result<Vec<SimrsGiziRow>, BridgeError> {
+    if !config.configured() {
+        return Err(BridgeError::new(
+            400,
+            "SIMRS_NOT_CONFIGURED",
+            "URL, username, dan password SIMRS monitoring belum diisi di Pengaturan.",
+        ));
+    }
+    let mut last_error = None;
+    for attempt in 0..2 {
+        let mut client = SimrsClient::new(config);
+        let result = match client.login(&config.simrs_user, &config.simrs_password).await {
+            Ok(()) => client.fetch_gizi_orders().await,
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(rows) => return Ok(rows),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt == 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                }
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| {
+        BridgeError::new(502, "SIMRS_CONNECTION", "Gagal mengambil data Instruksi Gizi SIMRS.")
     }))
 }
 
@@ -2845,6 +2934,91 @@ impl SimrsClient {
             start += raw_count;
             echo += 1;
             if raw_count == 0 || echo > 100 {
+                break;
+            }
+            if total > 0 && start as u64 >= total {
+                break;
+            }
+        }
+        Ok(rows)
+    }
+
+    async fn fetch_gizi_orders(&mut self) -> Result<Vec<SimrsGiziRow>, BridgeError> {
+        let mut rows = Vec::new();
+        let mut start = 0usize;
+        let mut echo = 1u32;
+        loop {
+            let mut form: BTreeMap<String, String> = BTreeMap::new();
+            form.insert("sEcho".to_owned(), echo.to_string());
+            form.insert("iDisplayStart".to_owned(), start.to_string());
+            form.insert("iDisplayLength".to_owned(), "500".to_owned());
+            form.insert("iColumns".to_owned(), "17".to_owned());
+            form.insert("sColumns".to_owned(), String::new());
+            form.insert("sSearch".to_owned(), String::new());
+            form.insert("bRegex".to_owned(), "false".to_owned());
+            form.insert("iSortingCols".to_owned(), "1".to_owned());
+            form.insert("iSortCol_0".to_owned(), "0".to_owned());
+            form.insert("sSortDir_0".to_owned(), "desc".to_owned());
+            form.insert("sSortCol_0".to_owned(), "0".to_owned());
+            for index in 0..17 {
+                form.insert(format!("mDataProp_{index}"), index.to_string());
+                form.insert(format!("sSearch_{index}"), String::new());
+                form.insert(format!("bRegex_{index}"), "false".to_owned());
+                form.insert(format!("bSearchable_{index}"), "true".to_owned());
+                form.insert(format!("bSortable_{index}"), "true".to_owned());
+            }
+            form.insert("cst_tglawal".to_owned(), String::new());
+            form.insert("cst_id_mastersuin".to_owned(), String::new());
+            form.insert("cst_id_ranapkelas".to_owned(), String::new());
+            form.insert("cst_jenis".to_owned(), String::new());
+            form.insert("cst_status".to_owned(), String::new());
+            form.insert("cst_ssearch_gizi".to_owned(), String::new());
+
+            let cookie = self.cookie_header();
+            let response = client::post(self.url("/gizi/listener_dt_mas_gizi/"))
+                .header("Cookie", cookie)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .form(&form)
+                .timeout(Duration::from_secs(SIMRS_TIMEOUT))
+                .await
+                .map_err(|error| {
+                    BridgeError::new(
+                        502,
+                        "SIMRS_CONNECTION",
+                        format!("Koneksi ke SIMRS gagal: {error}"),
+                    )
+                })?;
+            absorb_cookies(&mut self.cookies, response.headers());
+            let status = response.status().as_u16();
+            let body = response.text().to_string();
+            let json_body = body
+                .find('{')
+                .map(|index| &body[index..])
+                .unwrap_or(body.as_str());
+            let value: Value = serde_json::from_str(json_body.trim()).map_err(|_| {
+                BridgeError::new(
+                    502,
+                    "SIMRS_LOGIN_FAILED",
+                    format!(
+                        "Respons transaksi gizi SIMRS bukan JSON (HTTP {status}) - periksa login/username/password SIMRS."
+                    ),
+                )
+            })?;
+            let total = value
+                .get("iTotalDisplayRecords")
+                .and_then(Value::as_u64)
+                .or_else(|| value.get("iTotalRecords").and_then(Value::as_u64))
+                .unwrap_or(0);
+            let raw = value
+                .get("aaData")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let raw_count = raw.len();
+            rows.extend(raw.iter().filter_map(SimrsGiziRow::from_value));
+            start += raw_count;
+            echo += 1;
+            if raw_count == 0 || echo > 50 {
                 break;
             }
             if total > 0 && start as u64 >= total {

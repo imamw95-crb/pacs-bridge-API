@@ -2,7 +2,7 @@ use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    audit, auth, dashboard, eresume, expertise, fallback, health, hiv, immunization, instances,
+    audit, auth, dashboard, eresume, expertise, fallback, gizi, health, hiv, immunization, instances,
     medication, modalities, prognas_tb, satusehat, settings, studies, users, worklists,
 };
 
@@ -154,6 +154,12 @@ pub fn routes(route: &mut Router) {
     route.post("/hiv/sync", hiv::sync_batch);
     route.get("/hiv/registrations/{id}", hiv::detail);
     route.post("/hiv/registrations/{id}/sync", hiv::sync);
+
+    route.get("/gizi/orders", gizi::list);
+    route.post("/gizi/fetch", gizi::fetch);
+    route.post("/gizi/sync", gizi::sync_batch);
+    route.get("/gizi/orders/{id}", gizi::detail);
+    route.post("/gizi/orders/{id}/sync", gizi::sync);
 
     route.get("/audit", audit::index);
 
