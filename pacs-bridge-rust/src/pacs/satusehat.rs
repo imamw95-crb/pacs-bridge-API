@@ -4477,6 +4477,42 @@ pub(crate) struct SatusehatApi {
     client_secret: String,
 }
 
+struct CachedSatusehatToken {
+    token: String,
+    expires_at: Instant,
+}
+
+fn satusehat_token_cache() -> &'static Mutex<HashMap<String, CachedSatusehatToken>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, CachedSatusehatToken>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn satusehat_cached_token(client_id: &str) -> Option<String> {
+    let mut guard = satusehat_token_cache()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let now = Instant::now();
+    guard.retain(|_, entry| entry.expires_at > now);
+    guard.get(client_id).map(|entry| entry.token.clone())
+}
+
+fn satusehat_store_token(client_id: &str, token: &str, expires_in: Option<u64>) {
+    let ttl = expires_in
+        .unwrap_or(1800)
+        .saturating_sub(60)
+        .clamp(60, 1800);
+    let mut guard = satusehat_token_cache()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    guard.insert(
+        client_id.to_owned(),
+        CachedSatusehatToken {
+            token: token.to_owned(),
+            expires_at: Instant::now() + Duration::from_secs(ttl),
+        },
+    );
+}
+
 impl SatusehatApi {
     pub(crate) fn from_config(config: &SatusehatConfig) -> Option<Self> {
         if config.client_id.trim().is_empty() || config.client_secret.trim().is_empty() {
@@ -4489,6 +4525,9 @@ impl SatusehatApi {
     }
 
     pub(crate) async fn token(&self) -> Result<String, BridgeError> {
+        if let Some(token) = satusehat_cached_token(self.client_id.trim()) {
+            return Ok(token);
+        }
         let body = format!(
             "client_id={}&client_secret={}",
             crate::pacs::orthanc::encode(self.client_id.trim()),
@@ -4538,7 +4577,7 @@ impl SatusehatApi {
                 format!("Respons token SatuSehat tidak valid: {error}"),
             )
         })?;
-        value
+        let token = value
             .get("access_token")
             .and_then(Value::as_str)
             .filter(|token| !token.is_empty())
@@ -4549,7 +4588,14 @@ impl SatusehatApi {
                     "SATUSEHAT_AUTH_FAILED",
                     "API SatuSehat tidak mengembalikan access_token.",
                 )
-            })
+            })?;
+        let expires_in = value.get("expires_in").and_then(|value| {
+            value
+                .as_u64()
+                .or_else(|| value.as_str().and_then(|text| text.trim().parse::<u64>().ok()))
+        });
+        satusehat_store_token(self.client_id.trim(), &token, expires_in);
+        Ok(token)
     }
 
     async fn service_request_exists(

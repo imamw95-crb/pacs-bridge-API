@@ -933,6 +933,99 @@ impl MedicationService {
         }))
     }
 
+    /// Kirim pending MedicationStatement RM Digital secara bertahap (dikelompokkan per E-Resume).
+    pub async fn sync_pending_statements(
+        &self,
+        limit: usize,
+        user: &str,
+    ) -> Result<Value, BridgeError> {
+        let store = self.load();
+        let mut targets: Vec<(u64, u64)> = store
+            .records
+            .iter()
+            .filter(|rec| {
+                rec.source == "rm_digital"
+                    && !matches!(
+                        rec.satusehat_sync_status.as_str(),
+                        "synced" | "waiting_kfa"
+                    )
+            })
+            .map(|rec| (rec.resume_record_id, rec.id))
+            .collect();
+        targets.sort_by_key(|(resume_id, id)| (*resume_id, *id));
+        if limit > 0 && targets.len() > limit {
+            targets.truncate(limit);
+        }
+        let total = targets.len();
+        let mut by_resume: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+        for (resume_id, id) in targets {
+            by_resume.entry(resume_id).or_default().push(id);
+        }
+        let mut synced = 0usize;
+        let mut failed = 0usize;
+        let mut waiting_kfa = 0usize;
+        let mut results = Vec::new();
+        for (resume_id, ids) in by_resume {
+            match self
+                .sync_statements_for_resume(resume_id, &ids, 0, user)
+                .await
+            {
+                Ok(value) => {
+                    let batch_synced = value
+                        .get("synced")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0) as usize;
+                    let batch_failed = value
+                        .get("failed")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0) as usize;
+                    synced += batch_synced;
+                    failed += batch_failed;
+                    if let Some(items) = value.get("results").and_then(Value::as_array) {
+                        for item in items {
+                            let message = item
+                                .get("message")
+                                .and_then(Value::as_str)
+                                .unwrap_or("");
+                            if item.get("action").and_then(Value::as_str) == Some("failed")
+                                && message.contains("Kode KFA")
+                            {
+                                waiting_kfa += 1;
+                            }
+                            if results.len() < 100 {
+                                results.push(json!({
+                                    "resume_record_id": resume_id,
+                                    "id": item.get("id").cloned().unwrap_or(Value::Null),
+                                    "nama_obat": item.get("nama_obat").cloned().unwrap_or(Value::Null),
+                                    "action": item.get("action").cloned().unwrap_or(Value::Null),
+                                    "message": item.get("message").cloned().unwrap_or(Value::Null),
+                                }));
+                            }
+                        }
+                    }
+                }
+                Err(error) => {
+                    failed += ids.len();
+                    if results.len() < 100 {
+                        results.push(json!({
+                            "resume_record_id": resume_id,
+                            "action": "error",
+                            "message": error.message,
+                        }));
+                    }
+                }
+            }
+        }
+        Ok(json!({
+            "success": failed == 0,
+            "total": total,
+            "synced": synced,
+            "failed": failed,
+            "waiting_kfa": waiting_kfa,
+            "results": results,
+        }))
+    }
+
     pub async fn sync_for_resume(
         &self,
         resume_record_id: u64,
@@ -1254,11 +1347,6 @@ async fn sync_statement(
         apply_kfa(record, &mapping);
     }
 
-    if record.satusehat_medication_statement_id.trim().is_empty() {
-        if let Some(existing) = find_existing_medication_statement(&token, resume, record).await {
-            record.satusehat_medication_statement_id = existing;
-        }
-    }
     let payload = build_medication_statement(config, resume, record);
     let (statement_id, status, action) = match upsert_resource(
         &token,
