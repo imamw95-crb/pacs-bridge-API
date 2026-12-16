@@ -1,5 +1,6 @@
 ﻿use std::collections::{BTreeMap, HashMap, HashSet};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use laravel::http::HeaderMap;
 use laravel::http::client;
@@ -2471,7 +2472,17 @@ pub async fn simrs_find_encounter(
     for (from, to) in windows {
         let from_dmy = format!("{:02}/{:02}/{:04}", from.2, from.1, from.0);
         let to_dmy = format!("{:02}/{:02}/{:04}", to.2, to.1, to.0);
-        let rows = client.fetch_monitoring(jenis, &from_dmy, &to_dmy).await?;
+        let cache_key = format!(
+            "{}|{}|{}|{}|{}",
+            client.base, jenis, from_dmy, to_dmy, config.simrs_user.trim()
+        );
+        let rows = if let Some(cached) = simrs_monitoring_get(&cache_key) {
+            cached
+        } else {
+            let rows = client.fetch_monitoring(jenis, &from_dmy, &to_dmy).await?;
+            simrs_monitoring_put(cache_key, rows.clone());
+            rows
+        };
         let mut found = None;
         for row in rows {
             if !rm.is_empty() && !row.rm.eq_ignore_ascii_case(rm) {
@@ -2637,6 +2648,116 @@ struct SimrsClient {
     cookies: BTreeMap<String, String>,
 }
 
+const DEFAULT_SIMRS_SESSION_TTL_SECS: u64 = 180;
+const DEFAULT_SIMRS_MONITORING_TTL_SECS: u64 = 60;
+
+#[derive(Clone)]
+struct CachedSimrsSession {
+    base: String,
+    user: String,
+    cookies: BTreeMap<String, String>,
+    expires_at: Instant,
+}
+
+#[derive(Clone)]
+struct CachedMonitoringRows {
+    rows: Vec<SimrsRow>,
+    expires_at: Instant,
+}
+
+fn simrs_cache_env_u64(name: &str, default: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(default)
+}
+
+fn simrs_session_cache() -> &'static Mutex<Option<CachedSimrsSession>> {
+    static CACHE: OnceLock<Mutex<Option<CachedSimrsSession>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn simrs_cached_session(base: &str, user: &str) -> Option<BTreeMap<String, String>> {
+    let ttl = Duration::from_secs(simrs_cache_env_u64(
+        "PACS_SIMRS_SESSION_TTL_SECS",
+        DEFAULT_SIMRS_SESSION_TTL_SECS,
+    ));
+    if ttl.is_zero() {
+        return None;
+    }
+    let mut guard = simrs_session_cache()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let Some(cached) = guard.as_ref() else {
+        return None;
+    };
+    if cached.expires_at <= Instant::now()
+        || cached.base != base
+        || !cached.user.eq_ignore_ascii_case(user)
+    {
+        *guard = None;
+        return None;
+    }
+    Some(cached.cookies.clone())
+}
+
+fn simrs_store_session(base: &str, user: &str, cookies: &BTreeMap<String, String>) {
+    let ttl = Duration::from_secs(simrs_cache_env_u64(
+        "PACS_SIMRS_SESSION_TTL_SECS",
+        DEFAULT_SIMRS_SESSION_TTL_SECS,
+    ));
+    if ttl.is_zero() {
+        return;
+    }
+    let mut guard = simrs_session_cache()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    *guard = Some(CachedSimrsSession {
+        base: base.to_owned(),
+        user: user.to_owned(),
+        cookies: cookies.clone(),
+        expires_at: Instant::now() + ttl,
+    });
+}
+
+fn simrs_monitoring_cache() -> &'static Mutex<HashMap<String, CachedMonitoringRows>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, CachedMonitoringRows>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn simrs_monitoring_get(key: &str) -> Option<Vec<SimrsRow>> {
+    let mut guard = simrs_monitoring_cache()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let now = Instant::now();
+    guard.retain(|_, value| value.expires_at > now);
+    guard.get(key).map(|entry| entry.rows.clone())
+}
+
+fn simrs_monitoring_put(key: String, rows: Vec<SimrsRow>) {
+    let ttl = Duration::from_secs(simrs_cache_env_u64(
+        "PACS_SIMRS_MONITORING_TTL_SECS",
+        DEFAULT_SIMRS_MONITORING_TTL_SECS,
+    ));
+    if ttl.is_zero() {
+        return;
+    }
+    let mut guard = simrs_monitoring_cache()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if guard.len() >= 128 {
+        let now = Instant::now();
+        guard.retain(|_, value| value.expires_at > now);
+    }
+    guard.insert(
+        key,
+        CachedMonitoringRows {
+            rows,
+            expires_at: Instant::now() + ttl,
+        },
+    );
+}
+
 impl SimrsClient {
     fn new(config: &SatusehatConfig) -> Self {
         Self {
@@ -2650,6 +2771,10 @@ impl SimrsClient {
     }
 
     async fn login(&mut self, username: &str, password: &str) -> Result<(), BridgeError> {
+        if let Some(cookies) = simrs_cached_session(&self.base, username) {
+            self.cookies = cookies;
+            return Ok(());
+        }
         let mut form = BTreeMap::new();
         form.insert("ipserver".to_owned(), host_of(&self.base));
         form.insert("username".to_owned(), username.to_owned());
@@ -2696,7 +2821,7 @@ impl SimrsClient {
                 "Login SIMRS ditolak â€” periksa username/password SIMRS.",
             ));
         }
-
+        simrs_store_session(&self.base, username, &self.cookies);
         Ok(())
     }
 

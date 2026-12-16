@@ -200,7 +200,8 @@ impl GiziService {
         let mut updated = 0usize;
         for row in rows {
             let tanggal = if row.tanggal_reg.trim().is_empty() {
-                String::new()
+                let (year, month, day, _, _, _) = audit::local_parts();
+                format!("{year:04}-{month:02}-{day:02}")
             } else {
                 eresume::normalize_ymd(&row.tanggal_reg)
             };
@@ -805,6 +806,14 @@ async fn sync_gizi_record(
                         .unwrap_or_default();
                 }
             }
+        }
+    }
+    if !existing_id.trim().is_empty() {
+        if let Some(object) = payload.as_object_mut() {
+            object.insert(
+                "id".to_owned(),
+                Value::String(existing_id.trim().to_owned()),
+            );
         }
     }
     let body = serde_json::to_string(&payload)

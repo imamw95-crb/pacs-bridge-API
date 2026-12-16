@@ -402,6 +402,11 @@ sync berikutnya memakai `PUT`.
   di-retry otomatis hingga 3x dengan jeda 60 detik (`PACS_SATUSEHAT_429_RETRIES`,
   `PACS_SATUSEHAT_429_BACKOFF_SECS`). Jalankan worker massal satu per satu agar tidak
   menembus kuota SATUSEHAT.
+- **Cache SIMRS per proses worker**: cookie login SIMRS di-cache
+  `PACS_SIMRS_SESSION_TTL_SECS` (default `180`) dan hasil query monitoring DataTables
+  di-cache `PACS_SIMRS_MONITORING_TTL_SECS` (default `60`) untuk `simrs_find_encounter`;
+  satu login/query dipakai ulang untuk banyak record sehingga request ke SIMRS jauh lebih
+  sedikit.
 
 ## Instruksi Gizi — Transaksi Gizi Ranap (ServiceRequest)
 
