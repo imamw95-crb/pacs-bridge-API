@@ -23,9 +23,38 @@ pub async fn sync_medication(
     /// Retry MedicationStatement yang gagal karena duplicate.
     #[arg(long)]
     retry_duplicates: bool,
+    /// Cocokkan nama obat yang belum punya KFA dengan master KFA lokal lalu selesai.
+    #[arg(long)]
+    match_kfa: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let quiet = console.is_quiet();
+    if match_kfa {
+        let result = match MedicationService::new().match_kfa_with_master(false) {
+            Ok(value) => value,
+            Err(error) => {
+                console.error(format!("match-kfa gagal: {}", error.message));
+                return Ok(1);
+            }
+        };
+        let num = |key: &str| result.get(key).and_then(Value::as_u64).unwrap_or(0);
+        console.line(format!(
+            "match KFA: diperiksa={} cocok={} belum_cocok={} record_ber-KFA={} tanpa_KFA={}",
+            num("checked_names"),
+            num("matched_count"),
+            num("unmatched_count"),
+            num("mapped_records"),
+            num("unmapped_records")
+        ));
+        if !quiet
+            && let Some(items) = result.get("unmatched_names").and_then(Value::as_array)
+        {
+            for row in items {
+                console.line(format!("  belum cocok: {}", row.as_str().unwrap_or("")));
+            }
+        }
+        return Ok(0);
+    }
     if retry_duplicates {
         let result = match MedicationService::new()
             .retry_duplicate_statements(limit, "console")

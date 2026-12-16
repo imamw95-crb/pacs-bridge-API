@@ -1957,8 +1957,39 @@ fn resolve_drug_kfa_local_from_default(name: &str) -> Option<KfaMapping> {
     resolve_drug_kfa_local(&master, name)
 }
 
+fn manual_drug_kfa_code(name: &str) -> Option<&'static str> {
+    let up = name
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_uppercase();
+    let code = match up.as_str() {
+        "CITICHOLINE TAB, 500 MG" => "93016803",
+        "CITICHOLINE INJ, 500 MG / 4 ML" => "93016802",
+        "CEFAZOLINE INJ, 1 GR" => "93016586",
+        "VIP ALBUMIN CAPS" => "93025013",
+        "PK CRYSTAL / KALIUM PERMANGANAT POT 5 GR" => "93017197",
+        "MAXBIOTIX SACHET" => "93026322",
+        "ATS 1.500 UI INJ (BIOSAT 1,5)*" => "93014730",
+        "VAKSIN HB UNIJECT ANAK (HBO) # DINKES #" => "93020884",
+        "VAKSIN POLIO / 10 DOSIS # DINKES #" => "93004980",
+        "DUTASTERIDE TAB, 0.5 MG" => "93016037",
+        _ => return None,
+    };
+    Some(code)
+}
+
 fn resolve_drug_kfa_local(master: &KfaMasterStore, name: &str) -> Option<KfaMapping> {
     let service = KfaMasterService::new();
+    if let Some(code) = manual_drug_kfa_code(name) {
+        if let Some(candidate) = master
+            .items
+            .iter()
+            .find(|item| item.kfa_code == code)
+        {
+            return Some(kfa_mapping_from_candidate(candidate, "manual"));
+        }
+    }
     let keyword = drug_search_keyword(name);
     if !keyword.trim().is_empty() {
         let candidates = service.search(master, &keyword, 300);
