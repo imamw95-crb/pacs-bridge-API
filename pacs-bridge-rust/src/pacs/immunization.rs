@@ -808,7 +808,7 @@ impl ImmunizationService {
             self.fetch_from_simrs(&from_ymd, &to_ymd, "cron").await?
         };
         let store = self.load();
-        let mut targets: Vec<u64> = store
+        let mut ranked: Vec<(u8, u64)> = store
             .records
             .iter()
             .filter(|rec| {
@@ -818,8 +818,18 @@ impl ImmunizationService {
                         || rec.satusehat_immunization_id.trim().is_empty()
                         || rec.satusehat_synced_at.as_str() < rec.updated_at.as_str())
             })
-            .map(|rec| rec.id)
+            .map(|rec| {
+                let priority = if rec.satusehat_sync_status == "error" {
+                    1
+                } else {
+                    0
+                };
+                (priority, rec.id)
+            })
             .collect();
+        // Pending diproses lebih dulu supaya record error yang berulang tidak menghabiskan limit.
+        ranked.sort_by_key(|(priority, id)| (*priority, *id));
+        let mut targets: Vec<u64> = ranked.into_iter().map(|(_, id)| id).collect();
         if limit > 0 && targets.len() > limit {
             targets.truncate(limit);
         }
@@ -1218,31 +1228,51 @@ async fn sync_record(
             .await
             .map_err(|error| (0u16, error.message))?;
         }
-        let Some(row) = row else {
-            return Err((
-                0,
-                format!(
-                    "Encounter SATUSEHAT belum tersedia untuk Regno {} (No. RM {}). Pastikan kunjungan sudah berstatus \"Terkirim\" di monitoring SATUSEHAT SIMRS.",
-                    record.regno.trim(),
-                    record.rm.trim()
-                ),
-            ));
-        };
-        record.satusehat_encounter_id = row.id_encounter.trim().to_owned();
-        if record.satusehat_patient_id.trim().is_empty() {
-            record.satusehat_patient_id = row.patient_ihs.trim().to_owned();
-        }
-        if record.regno.trim().is_empty() {
-            record.regno = row.regno.trim().to_owned();
-        }
-        if record.rm.trim().is_empty() {
-            record.rm = row.rm.trim().to_owned();
-        }
-        if record.pasien.trim().is_empty() {
-            record.pasien = row.nama.trim().to_owned();
-        }
-        if record.dokter.trim().is_empty() {
-            record.dokter = row.dpjp.trim().to_owned();
+        if let Some(row) = row {
+            record.satusehat_encounter_id = row.id_encounter.trim().to_owned();
+            if record.satusehat_patient_id.trim().is_empty() {
+                record.satusehat_patient_id = row.patient_ihs.trim().to_owned();
+            }
+            if record.regno.trim().is_empty() {
+                record.regno = row.regno.trim().to_owned();
+            }
+            if record.rm.trim().is_empty() {
+                record.rm = row.rm.trim().to_owned();
+            }
+            if record.pasien.trim().is_empty() {
+                record.pasien = row.nama.trim().to_owned();
+            }
+            if record.dokter.trim().is_empty() {
+                record.dokter = row.dpjp.trim().to_owned();
+            }
+        } else {
+            // Fallback: pakai Encounter yang sudah dibuat RIS untuk E-Resume dengan Regno sama.
+            let resume = crate::pacs::eresume::ResumeService::new()
+                .find_encounter_by_regno(&record.regno);
+            let Some(resume) = resume else {
+                return Err((
+                    0,
+                    format!(
+                        "Encounter SATUSEHAT belum tersedia untuk Regno {} (No. RM {}). Pastikan kunjungan sudah berstatus \"Terkirim\" di monitoring SATUSEHAT SIMRS atau Encounter E-Resume sudah dibuat.",
+                        record.regno.trim(),
+                        record.rm.trim()
+                    ),
+                ));
+            };
+            record.satusehat_encounter_id = resume.satusehat_encounter_id.trim().to_owned();
+            if record.satusehat_patient_id.trim().is_empty() {
+                record.satusehat_patient_id = resume.satusehat_patient_id.trim().to_owned();
+            }
+            if record.satusehat_practitioner_id.trim().is_empty() {
+                record.satusehat_practitioner_id =
+                    resume.satusehat_practitioner_id.trim().to_owned();
+            }
+            if record.pasien.trim().is_empty() {
+                record.pasien = resume.nama.trim().to_owned();
+            }
+            if record.dokter.trim().is_empty() {
+                record.dokter = resume.dpjp.trim().to_owned();
+            }
         }
     }
 

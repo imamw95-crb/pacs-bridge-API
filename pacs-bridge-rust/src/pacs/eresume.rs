@@ -343,6 +343,22 @@ impl ResumeService {
         self.load().records.into_iter().find(|rec| rec.id == id)
     }
 
+    /// Cari E-Resume dengan Encounter SATUSEHAT untuk Regno yang sama (dipakai fallback Immunization).
+    pub fn find_encounter_by_regno(&self, regno: &str) -> Option<ResumeRecord> {
+        let key = regno.trim();
+        if key.is_empty() {
+            return None;
+        }
+        self.load()
+            .records
+            .into_iter()
+            .rev()
+            .find(|rec| {
+                rec.regno.trim().eq_ignore_ascii_case(key)
+                    && !rec.satusehat_encounter_id.trim().is_empty()
+            })
+    }
+
     pub async fn fetch_from_simrs(
         &self,
         from_ymd: &str,
