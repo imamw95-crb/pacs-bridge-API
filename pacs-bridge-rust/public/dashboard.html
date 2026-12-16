@@ -4127,7 +4127,7 @@ let pendingClearCallback = false;
       '<td>' + esc(item.jenis_layanan || '') + '</td>' +
       '<td>' + esc(item.icd || '') + '</td>' +
       '<td>' + esc(item.diagnosa || '') + '</td>' +
-      '<td>' + esc(item.satusehat_encounter_id || '—') + '</td>' +
+      '<td>' + esc(item.satusehat_encounter_id || '-') + '</td>' +
       '<td>' + hivBadge(item) + '</td>' +
       '<td><button type="button" class="ghost hiv-sync" data-id="' + esc(item.id) + '">Sync SATUSEHAT</button></td>' +
       '</tr>').join('');
@@ -4253,21 +4253,21 @@ let pendingClearCallback = false;
       '<td>' + esc(item.diet_name || item.diet || '') + '</td>' +
       '<td>' + esc(item.diagnosa || '') + '</td>' +
       '<td>' + esc(item.dpjp || '') + '</td>' +
-      '<td>' + esc(item.satusehat_encounter_id || 'â€”') + '</td>' +
-      '<td>' + esc(item.satusehat_service_request_id || 'â€”') + '</td>' +
+      '<td>' + esc(item.satusehat_encounter_id || '-') + '</td>' +
+      '<td>' + esc(item.satusehat_service_request_id || '-') + '</td>' +
       '<td>' + giziBadge(item) + '</td>' +
       '<td><button type="button" class="ghost gizi-sync" data-id="' + esc(item.id) + '">Sync SATUSEHAT</button></td>' +
       '</tr>').join('');
   }
   async function giziLoad() {
     giziAlert('');
-    $('giziSummary').textContent = 'Memuat dataâ€¦';
+    $('giziSummary').textContent = 'Memuat data...';
     try {
       const qs = giziFilters();
       const res = await api('gizi/orders' + (qs ? '?' + qs : ''));
       giziItems = res.items || [];
       const s = res.summary || {};
-      $('giziSummary').textContent = 'Total ' + (s.total || 0) + ' · Aktif ' + (s.active || 0) + ' · Belum Sinkron ' + (s.pending || 0) + ' · Terkirim ' + (s.synced || 0) + ' · Gagal ' + (s.error || 0) + ' · Tanpa Diet ' + (s.skipped || 0);
+      $('giziSummary').textContent = 'Total ' + (s.total || 0) + ' | Aktif ' + (s.active || 0) + ' | Belum Sinkron ' + (s.pending || 0) + ' | Terkirim ' + (s.synced || 0) + ' | Gagal ' + (s.error || 0) + ' | Tanpa Diet ' + (s.skipped || 0);
       giziRender();
     } catch (err) {
       $('giziSummary').textContent = '';
@@ -4276,7 +4276,7 @@ let pendingClearCallback = false;
   }
   async function giziFetchFromSimrs(btn) {
     if (btn) btn.disabled = true;
-    giziAlert('Menarik data Transaksi Gizi dari SIMRSâ€¦');
+    giziAlert('Menarik data Transaksi Gizi dari SIMRS...');
     try {
       const res = await api('gizi/fetch', {
         method: 'POST',
@@ -4294,7 +4294,7 @@ let pendingClearCallback = false;
   }
   async function giziSyncOne(id, btn) {
     if (btn) btn.disabled = true;
-    giziAlert('Mengirim ServiceRequest gizi ke SATUSEHATâ€¦');
+    giziAlert('Mengirim ServiceRequest gizi ke SATUSEHAT...');
     try {
       const res = await api('gizi/orders/' + encodeURIComponent(id) + '/sync', {
         method: 'POST',
@@ -4312,7 +4312,7 @@ let pendingClearCallback = false;
   }
   async function giziSyncAll(btn) {
     if (btn) btn.disabled = true;
-    giziAlert('Mengirim batch instruksi gizi ke SATUSEHATâ€¦');
+    giziAlert('Mengirim batch instruksi gizi ke SATUSEHAT...');
     try {
       const res = await api('gizi/sync', {
         method: 'POST',
