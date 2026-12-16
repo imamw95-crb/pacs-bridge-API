@@ -12,6 +12,7 @@ use crate::pacs::auth::{self, AuthContext};
 use crate::pacs::eresume::{ResumeFilter, ResumeService};
 use crate::pacs::error::BridgeError;
 use crate::pacs::immunization::{ImmunizationFilter, ImmunizationService};
+use crate::pacs::hiv::{HivFilter, HivService};
 use crate::pacs::medication::MedicationService;
 use crate::pacs::prognas::{PrognasFilter, PrognasService};
 use crate::pacs::respond;
@@ -86,6 +87,7 @@ pub async fn summary(
     let prognas_items = PrognasService::new().list(&PrognasFilter::default());
     let immunization_items = ImmunizationService::new().list(&ImmunizationFilter::default());
     let medication_items = MedicationService::new().all_records();
+    let hiv_items = HivService::new().list(&HivFilter::default());
 
     let (er_sent, er_failed, er_waiting) = status_counts(&eresume_items);
     let (pt_sent, pt_failed, pt_waiting) = status_counts(&prognas_items);
@@ -107,6 +109,7 @@ pub async fn summary(
         "satusehat_medication_statement_id",
         "rm_digital",
     );
+    let (hiv_sent, hiv_failed, hiv_waiting) = status_counts(&hiv_items);
 
     let mut extra_sent = 0u64;
     let mut extra_failed = 0u64;
@@ -237,6 +240,14 @@ pub async fn summary(
             stmt_failed,
             stmt_waiting,
             "Riwayat obat RM Digital",
+        ),
+        resource_row(
+            "hiv_register",
+            "Register HIV",
+            hiv_sent,
+            hiv_failed,
+            hiv_waiting,
+            "Encounter + Condition HIV (ICD-10 B20-B24)",
         ),
         resource_row(
             "imaging_study",

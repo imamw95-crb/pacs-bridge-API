@@ -652,46 +652,36 @@ impl MedicationService {
                         }));
                     }
                 }
-                match self.fetch_rm_digital_for_resume(*resume_id, "cron").await {
-                    Ok(value) => accumulate_med_fetch(
-                        *resume_id,
-                        "rm_digital",
-                        &value,
-                        &mut fetch_fetched,
-                        &mut fetch_inserted,
-                        &mut fetch_updated,
-                        &mut fetch_items,
-                    ),
-                    Err(error) => {
-                        fetch_errors += 1;
-                        fetch_items.push(json!({
-                            "resume_record_id": resume_id,
-                            "source": "rm_digital",
-                            "success": false,
-                            "message": error.message,
-                        }));
-                    }
-                }
             }
         }
 
         let recent_set: HashSet<u64> = recent_ids.into_iter().collect();
         let store = self.load();
-        let mut targets: Vec<(u64, u64, bool)> = store
+        // Worker otomatis fokus ke obat E-Resume; riwayat RM Digital tetap bisa disinkron manual.
+        let mut ranked: Vec<(u8, u64, u64, bool)> = store
             .records
             .iter()
             .filter(|rec| {
-                recent_set.contains(&rec.resume_record_id)
+                rec.source != "rm_digital"
+                    && recent_set.contains(&rec.resume_record_id)
                     && rec.satusehat_sync_status != "waiting_kfa"
                     && (rec.satusehat_sync_status != "synced"
-                        || (rec.source == "rm_digital"
-                            && rec.satusehat_medication_statement_id.trim().is_empty())
-                        || (rec.source != "rm_digital"
-                            && rec.satusehat_medication_request_id.trim().is_empty()))
+                        || rec.satusehat_medication_request_id.trim().is_empty())
             })
-            .map(|rec| (rec.id, rec.resume_record_id, rec.source == "rm_digital"))
+            .map(|rec| {
+                let priority = if rec.satusehat_sync_status == "error" {
+                    1
+                } else {
+                    0
+                };
+                (priority, rec.id, rec.resume_record_id, false)
+            })
             .collect();
-        targets.sort_by_key(|(id, _, _)| *id);
+        ranked.sort_by_key(|(priority, id, _, _)| (*priority, *id));
+        let mut targets: Vec<(u64, u64, bool)> = ranked
+            .into_iter()
+            .map(|(_, id, resume_id, is_statement)| (id, resume_id, is_statement))
+            .collect();
         let sync_limit = if limit > 0 { limit } else { 25 };
         targets.truncate(sync_limit);
 
@@ -876,6 +866,71 @@ impl MedicationService {
         }
         self.save(&store)?;
         Ok(json!({ "success": true, "kfa": mapping, "updated": updated }))
+    }
+
+    /// Retry MedicationStatement yang sebelumnya gagal karena duplicate (idempotensi cari existing).
+    pub async fn retry_duplicate_statements(
+        &self,
+        limit: usize,
+        user: &str,
+    ) -> Result<Value, BridgeError> {
+        let store = self.load();
+        let mut targets: Vec<(u64, u64)> = store
+            .records
+            .iter()
+            .filter(|rec| {
+                rec.source == "rm_digital"
+                    && rec.satusehat_sync_status == "error"
+                    && rec
+                        .satusehat_sync_message
+                        .to_ascii_lowercase()
+                        .contains("duplicate")
+            })
+            .map(|rec| (rec.id, rec.resume_record_id))
+            .collect();
+        if limit > 0 && targets.len() > limit {
+            targets.truncate(limit);
+        }
+        let mut synced = 0usize;
+        let mut failed = 0usize;
+        let mut results = Vec::new();
+        for (id, resume_id) in targets {
+            match self
+                .sync_statements_for_resume(resume_id, &[id], 1, user)
+                .await
+            {
+                Ok(value) => {
+                    let ok = value.get("synced").and_then(Value::as_u64).unwrap_or(0) > 0;
+                    if ok {
+                        synced += 1;
+                    } else {
+                        failed += 1;
+                    }
+                    results.push(json!({
+                        "id": id,
+                        "resume_record_id": resume_id,
+                        "action": if ok { "synced" } else { "failed" },
+                        "message": value.get("results").cloned().unwrap_or(Value::Null),
+                    }));
+                }
+                Err(error) => {
+                    failed += 1;
+                    results.push(json!({
+                        "id": id,
+                        "resume_record_id": resume_id,
+                        "action": "error",
+                        "message": error.message,
+                    }));
+                }
+            }
+        }
+        Ok(json!({
+            "success": failed == 0,
+            "total": results.len(),
+            "synced": synced,
+            "failed": failed,
+            "results": results,
+        }))
     }
 
     pub async fn sync_for_resume(
@@ -1199,14 +1254,43 @@ async fn sync_statement(
         apply_kfa(record, &mapping);
     }
 
+    if record.satusehat_medication_statement_id.trim().is_empty() {
+        if let Some(existing) = find_existing_medication_statement(&token, resume, record).await {
+            record.satusehat_medication_statement_id = existing;
+        }
+    }
     let payload = build_medication_statement(config, resume, record);
-    let (statement_id, status, action) = upsert_resource(
+    let (statement_id, status, action) = match upsert_resource(
         &token,
         "MedicationStatement",
         record.satusehat_medication_statement_id.trim(),
         &payload,
     )
-    .await?;
+    .await
+    {
+        Ok(value) => value,
+        Err((code, message))
+            if record.satusehat_medication_statement_id.trim().is_empty()
+                && message.to_ascii_lowercase().contains("duplicate") =>
+        {
+            if let Some(existing) =
+                find_existing_medication_statement(&token, resume, record).await
+            {
+                record.satusehat_medication_statement_id = existing;
+                let retry_payload = build_medication_statement(config, resume, record);
+                upsert_resource(
+                    &token,
+                    "MedicationStatement",
+                    record.satusehat_medication_statement_id.trim(),
+                    &retry_payload,
+                )
+                .await?
+            } else {
+                return Err((code, message));
+            }
+        }
+        Err(error) => return Err(error),
+    };
     record.satusehat_medication_statement_id = statement_id;
     Ok(SyncHit {
         action,
@@ -1231,6 +1315,119 @@ async fn upsert_medication(
     let (id, _status, _action) =
         upsert_resource(token, "Medication", existing_id, &payload).await?;
     Ok(id)
+}
+
+async fn find_existing_medication_statement(
+    token: &str,
+    resume: &eresume::ResumeRecord,
+    record: &DrugRecord,
+) -> Option<String> {
+    let ihs = resume.satusehat_patient_id.trim();
+    let encounter = format!("Encounter/{}", resume.satusehat_encounter_id.trim());
+    if ihs.is_empty() || resume.satusehat_encounter_id.trim().is_empty() {
+        return None;
+    }
+    let expected_when = if record.effective_date.trim().is_empty() {
+        occurrence_datetime(&resume.tanggal)
+    } else {
+        occurrence_datetime(&record.effective_date)
+    };
+    let expected_date = expected_when.get(0..10).unwrap_or("").to_owned();
+    let urls = [
+        format!(
+            "{SATUSEHAT_BASE}/fhir-r4/v1/MedicationStatement?context={}&_count=100",
+            encode(&encounter)
+        ),
+        format!(
+            "{SATUSEHAT_BASE}/fhir-r4/v1/MedicationStatement?subject={}&_count=200",
+            encode(&format!("Patient/{ihs}"))
+        ),
+        format!(
+            "{SATUSEHAT_BASE}/fhir-r4/v1/MedicationStatement?patient={}&_count=200",
+            encode(&format!("Patient/{ihs}"))
+        ),
+    ];
+    let headers = vec![
+        ("Authorization".to_owned(), format!("Bearer {token}")),
+        ("Accept".to_owned(), "application/json".to_owned()),
+    ];
+    for url in urls {
+        let Ok(response) =
+            crate::pacs::ss_http::request("GET", &url, &headers, None, 30).await
+        else {
+            continue;
+        };
+        if !(200..300).contains(&response.status) {
+            continue;
+        }
+        let value: Value = serde_json::from_str(&response.body).unwrap_or(Value::Null);
+        let Some(entries) = value.get("entry").and_then(Value::as_array) else {
+            continue;
+        };
+        for entry in entries {
+            let Some(resource) = entry.get("resource") else {
+                continue;
+            };
+            let Some(id) = resource
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            else {
+                continue;
+            };
+            let encounter_match = resource
+                .get("context")
+                .or_else(|| resource.get("encounter"))
+                .and_then(|value| value.get("reference"))
+                .and_then(Value::as_str)
+                .map(|value| value.trim().eq_ignore_ascii_case(&encounter))
+                .unwrap_or(false);
+            if !encounter_match {
+                continue;
+            }
+            let med_match = resource
+                .get("medicationCodeableConcept")
+                .map(|concept| {
+                    let code_match = concept
+                        .get("coding")
+                        .and_then(Value::as_array)
+                        .map(|items| {
+                            items.iter().any(|coding| {
+                                coding
+                                    .get("code")
+                                    .and_then(Value::as_str)
+                                    .map(|code| {
+                                        code.trim()
+                                            == record.satusehat_kfa_code.trim()
+                                            && !code.trim().is_empty()
+                                    })
+                                    .unwrap_or(false)
+                            })
+                        })
+                        .unwrap_or(false);
+                    let text_match = concept
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .map(|text| obat_key(text) == obat_key(&record.nama_obat))
+                        .unwrap_or(false);
+                    code_match || text_match
+                })
+                .unwrap_or(false);
+            if !med_match {
+                continue;
+            }
+            let date_match = resource
+                .get("effectiveDateTime")
+                .and_then(Value::as_str)
+                .map(|value| expected_date.is_empty() || value.trim().starts_with(&expected_date))
+                .unwrap_or(true);
+            if date_match {
+                return Some(id.to_owned());
+            }
+        }
+    }
+    None
 }
 
 async fn upsert_resource(

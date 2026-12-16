@@ -6,6 +6,7 @@ pub mod expertise;
 pub mod immunization;
 pub mod fallback;
 pub mod health;
+pub mod hiv;
 pub mod instances;
 pub mod medication;
 pub mod modalities;

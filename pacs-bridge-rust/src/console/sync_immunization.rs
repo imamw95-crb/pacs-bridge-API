@@ -20,9 +20,34 @@ pub async fn sync_immunization(
     /// Jalankan walau saklar `satusehat_enabled` nonaktif.
     #[arg(long)]
     force: bool,
+    /// Retry record error yang gagal karena Encounter belum tersedia.
+    #[arg(long)]
+    retry_errors: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let quiet = console.is_quiet();
+    if retry_errors {
+        let result = match ImmunizationService::new()
+            .retry_encounter_errors(limit, "console")
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => {
+                console.error(format!("retry-errors immunization gagal: {}", error.message));
+                return Ok(1);
+            }
+        };
+        let num = |key: &str| result.get(key).and_then(Value::as_u64).unwrap_or(0);
+        if !quiet {
+            console.line(format!(
+                "retry Immunization encounter: total={} synced={} failed={}",
+                num("total"),
+                num("synced"),
+                num("failed")
+            ));
+        }
+        return Ok(u8::from(num("failed") > 0));
+    }
     let config = SatusehatConfig::load();
     if !config.configured() {
         if !quiet {

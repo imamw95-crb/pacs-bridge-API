@@ -16,4 +16,6 @@ PATH=/usr/local/bin:/usr/bin:/bin
 5 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-er.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-e-resume --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
 10 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-pt.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
 15 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-im.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-immunization --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
-20 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-med.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-medication --quiet --days 30 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
+20 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-med.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-medication --quiet --days 30 --limit 100 >> /var/log/pacs-satusehat.log 2>&1
+# Register HIV: tiap jam menit :25
+25 * * * * root /usr/bin/flock -n /tmp/pacs-satusehat-hiv.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-hiv --quiet --days 30 --limit 50 >> /var/log/pacs-satusehat.log 2>&1

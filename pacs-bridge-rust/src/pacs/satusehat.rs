@@ -371,6 +371,69 @@ fn pick_tb_icd(value: &str) -> String {
         .to_uppercase()
 }
 
+/// Satu baris Register Pasien HIV SIMRS (`rm_report/listener_dt_register_pasienhiv/`).
+#[derive(Debug, Clone, Default)]
+pub struct SimrsHivRow {
+    pub tanggal_reg: String,
+    pub rm: String,
+    pub nama: String,
+    pub nik: String,
+    pub jenis_kelamin: String,
+    pub tanggal_lahir: String,
+    pub umur: String,
+    pub alamat: String,
+    pub icd: String,
+    pub diagnosa: String,
+    pub noreg_siha: String,
+    pub jenis_layanan: String,
+    pub tanggal_input: String,
+    pub id_reguniq: String,
+    pub id_pasien: String,
+    pub id_pasienhiv: String,
+}
+
+impl SimrsHivRow {
+    fn from_value(row: &Value) -> Option<Self> {
+        let cells = row.as_array()?;
+        let cell = |index: usize| -> String {
+            cells
+                .get(index)
+                .map(value_text)
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        };
+        let rm = cell(2);
+        let tanggal_reg = cell(1);
+        if rm.is_empty() || tanggal_reg.is_empty() || tanggal_reg.eq_ignore_ascii_case("null") {
+            return None;
+        }
+        let raw_layanan = cell(12).to_uppercase();
+        Some(Self {
+            tanggal_reg,
+            rm,
+            nama: cell(3),
+            nik: cell(4),
+            jenis_kelamin: cell(5).to_uppercase(),
+            tanggal_lahir: cell(6),
+            umur: cell(7),
+            alamat: cell(8),
+            icd: cell(9),
+            diagnosa: cell(10),
+            noreg_siha: cell(11),
+            jenis_layanan: if raw_layanan.contains("RANAP") {
+                "RANAP".to_owned()
+            } else {
+                "RAJAL".to_owned()
+            },
+            tanggal_input: cell(13),
+            id_reguniq: cell(15),
+            id_pasien: cell(16),
+            id_pasienhiv: cell(17),
+        })
+    }
+}
+
 /// Kandidat study Orthanc yang cocok dengan encounter SIMRS yang sudah terkirim.
 #[derive(Debug, Clone, Default)]
 pub struct Candidate {
@@ -952,6 +1015,41 @@ pub(crate) async fn simrs_tb_registrations(
     }
     Err(last_error.unwrap_or_else(|| {
         BridgeError::new(502, "SIMRS_CONNECTION", "Gagal mengambil data Register TB SIMRS.")
+    }))
+}
+
+/// Ambil baris Register Pasien HIV dari halaman SIMRS untuk rentang tanggal (dd/mm/yyyy).
+pub(crate) async fn simrs_hiv_registrations(
+    config: &SatusehatConfig,
+    from: &str,
+    to: &str,
+) -> Result<Vec<SimrsHivRow>, BridgeError> {
+    if !config.configured() {
+        return Err(BridgeError::new(
+            400,
+            "SIMRS_NOT_CONFIGURED",
+            "URL, username, dan password SIMRS monitoring belum diisi di Pengaturan.",
+        ));
+    }
+    let mut last_error = None;
+    for attempt in 0..2 {
+        let mut client = SimrsClient::new(config);
+        let result = match client.login(&config.simrs_user, &config.simrs_password).await {
+            Ok(()) => client.fetch_hiv_register(from, to).await,
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(rows) => return Ok(rows),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt == 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                }
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| {
+        BridgeError::new(502, "SIMRS_CONNECTION", "Gagal mengambil data Register HIV SIMRS.")
     }))
 }
 
@@ -2680,6 +2778,79 @@ impl SimrsClient {
             }
         }
 
+        Ok(rows)
+    }
+
+    async fn fetch_hiv_register(
+        &mut self,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<SimrsHivRow>, BridgeError> {
+        let mut rows = Vec::new();
+        let mut start = 0usize;
+        let mut echo = 1u32;
+        loop {
+            let mut form: BTreeMap<String, String> = BTreeMap::new();
+            form.insert("sEcho".to_owned(), echo.to_string());
+            form.insert("iDisplayStart".to_owned(), start.to_string());
+            form.insert("iDisplayLength".to_owned(), PAGE_SIZE.to_string());
+            form.insert("iColumns".to_owned(), "18".to_owned());
+            form.insert("sColumns".to_owned(), String::new());
+            form.insert("sSearch".to_owned(), String::new());
+            form.insert("bRegex".to_owned(), "false".to_owned());
+            form.insert("iSortingCols".to_owned(), "0".to_owned());
+            form.insert("cst_tglawal".to_owned(), from.to_owned());
+            form.insert("cst_tglakhir".to_owned(), to.to_owned());
+            form.insert("cst_id_status".to_owned(), String::new());
+            form.insert("cst_id_jenis".to_owned(), String::new());
+            form.insert("cst_ssearch_rekap".to_owned(), String::new());
+            let cookie = self.cookie_header();
+            let response = client::post(self.url("/rm_report/listener_dt_register_pasienhiv/"))
+                .header("Cookie", cookie)
+                .header("X-Requested-With", "XMLHttpRequest")
+                .form(&form)
+                .timeout(Duration::from_secs(SIMRS_TIMEOUT))
+                .await
+                .map_err(|error| {
+                    BridgeError::new(
+                        502,
+                        "SIMRS_CONNECTION",
+                        format!("Koneksi ke SIMRS gagal: {error}"),
+                    )
+                })?;
+            absorb_cookies(&mut self.cookies, response.headers());
+            let status = response.status().as_u16();
+            let body = response.text().to_string();
+            let value: Value = serde_json::from_str(&body).map_err(|_| {
+                BridgeError::new(
+                    502,
+                    "SIMRS_LOGIN_FAILED",
+                    format!(
+                        "Respons register HIV SIMRS bukan JSON (HTTP {status}) - periksa login/username/password SIMRS."
+                    ),
+                )
+            })?;
+            let total = value
+                .get("iTotalDisplayRecords")
+                .and_then(Value::as_u64)
+                .or_else(|| value.get("iTotalRecords").and_then(Value::as_u64))
+                .unwrap_or(0);
+            let raw = value
+                .get("aaData")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let raw_count = raw.len();
+            rows.extend(raw.iter().filter_map(SimrsHivRow::from_value));
+            start += raw_count;
+            echo += 1;
+            if raw_count == 0 || echo > 100 {
+                break;
+            }
+            if total > 0 && start as u64 >= total {
+                break;
+            }
+        }
         Ok(rows)
     }
 

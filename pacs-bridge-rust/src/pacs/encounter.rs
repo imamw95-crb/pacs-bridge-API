@@ -387,6 +387,107 @@ pub async fn ensure_encounter(
     })
 }
 
+/// Pastikan Encounter terbuka (`in-progress`) ada tanpa membuat Condition/diagnosis.
+/// Dipakai untuk resource yang tidak membawa diagnosis (mis. Immunization dari laporan vaksin).
+pub async fn ensure_open_encounter(
+    token: &str,
+    params: &EncounterParams,
+    dry_run: bool,
+) -> Result<EncounterOutcome, BridgeError> {
+    if params.patient_ihs.trim().is_empty() {
+        return Err(BridgeError::validation("IHS ID Patient kosong - Encounter tidak bisa dibuat."));
+    }
+    if params.practitioner_id.trim().is_empty() {
+        return Err(BridgeError::validation("Practitioner IHS ID kosong - Encounter tidak bisa dibuat."));
+    }
+    if params.start.trim().is_empty() {
+        return Err(BridgeError::validation("Tanggal kunjungan kosong - Encounter tidak bisa dibuat."));
+    }
+    let start_iso = iso_datetime(&params.start, false)
+        .ok_or_else(|| BridgeError::validation("Format tanggal kunjungan tidak dikenali."))?;
+    let end_iso = iso_datetime(&params.end, true).unwrap_or_else(|| start_iso.clone());
+    if let Some((encounter_id, status)) = find_existing_encounter(
+        token,
+        &params.patient_ihs,
+        &params.regno,
+        &params.class_code,
+        &start_iso,
+    )
+    .await?
+    {
+        return Ok(EncounterOutcome {
+            encounter_id,
+            action: if dry_run { "dry-run-existing" } else { "reused" }.to_owned(),
+            status,
+            class_code: params.class_code.clone(),
+            location_id: params.location_id.clone(),
+            start_iso,
+            end_iso,
+            ..Default::default()
+        });
+    }
+    if dry_run {
+        return Ok(EncounterOutcome {
+            action: "dry-run-create".to_owned(),
+            status: "planned".to_owned(),
+            class_code: params.class_code.clone(),
+            location_id: params.location_id.clone(),
+            start_iso,
+            end_iso,
+            ..Default::default()
+        });
+    }
+    let encounter_id = create_initial_encounter(token, params, &start_iso).await?;
+    Ok(EncounterOutcome {
+        encounter_id,
+        action: "created".to_owned(),
+        status: "in-progress".to_owned(),
+        class_code: params.class_code.clone(),
+        location_id: params.location_id.clone(),
+        start_iso,
+        end_iso,
+        ..Default::default()
+    })
+}
+
+/// Pastikan Condition diagnosa ada pada Encounter yang sudah ada (mis. Encounter SIMRS/E-Resume).
+pub async fn ensure_conditions_for_encounter(
+    token: &str,
+    params: &EncounterParams,
+    encounter_id: &str,
+) -> Result<Vec<String>, BridgeError> {
+    let mut diagnoses: Vec<(String, String)> = Vec::new();
+    for (code, display) in &params.diagnoses {
+        let normalized = normalize_code(code);
+        if normalized.is_empty() {
+            continue;
+        }
+        if diagnoses
+            .iter()
+            .any(|(existing, _)| normalize_code(existing) == normalized)
+        {
+            continue;
+        }
+        let display = display.trim();
+        diagnoses.push((
+            normalized.clone(),
+            if display.is_empty() {
+                normalized
+            } else {
+                display.to_owned()
+            },
+        ));
+    }
+    if diagnoses.is_empty() {
+        return Err(BridgeError::validation(
+            "Diagnosa (ICD-10) kosong - Condition tidak bisa dibuat.",
+        ));
+    }
+    let before = find_conditions(token, encounter_id).await?;
+    let (ids, _) = ensure_conditions(token, params, encounter_id, &diagnoses, before).await?;
+    Ok(ids)
+}
+
 fn desired_condition_ids(
     diagnoses: &[(String, String)],
     existing: &[(String, Vec<String>)],

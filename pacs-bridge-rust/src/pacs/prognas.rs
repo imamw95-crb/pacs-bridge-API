@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::pacs::audit;
+use crate::pacs::encounter;
 use crate::pacs::error::BridgeError;
+use crate::pacs::patient_resolver;
 use crate::pacs::orthanc::encode;
 use crate::pacs::paths;
 use crate::pacs::satusehat::{self, SatusehatConfig, SimrsRow};
@@ -334,6 +336,201 @@ impl PrognasService {
         }
     }
 
+    /// Coba ulang record error yang sebelumnya gagal karena Encounter belum tersedia.
+    pub async fn retry_encounter_errors(
+        &self,
+        limit: usize,
+        user: &str,
+    ) -> Result<Value, BridgeError> {
+        let store = self.load();
+        let mut ids: Vec<u64> = store
+            .records
+            .iter()
+            .filter(|rec| {
+                rec.satusehat_sync_status == "error"
+                    && rec
+                        .satusehat_sync_message
+                        .contains("Encounter SATUSEHAT belum tersedia")
+            })
+            .map(|rec| rec.id)
+            .collect();
+        if limit > 0 && ids.len() > limit {
+            ids.truncate(limit);
+        }
+        let config = SatusehatConfig::load();
+        let mut synced = 0usize;
+        let mut failed = 0usize;
+        let mut results = Vec::new();
+        for id in ids {
+            let Some(record) = self.get(id) else {
+                continue;
+            };
+            if record.satusehat_encounter_id.trim().is_empty()
+                && record.id_encounter.trim().is_empty()
+                && let Err((code, message)) = self.create_encounter_for_record(&record, &config).await
+            {
+                failed += 1;
+                results.push(json!({
+                    "id": id,
+                    "action": "encounter-create-failed",
+                    "http_status": code,
+                    "message": message,
+                }));
+                continue;
+            }
+            match self.sync(id, user).await {
+                Ok(value) => {
+                    let ok = value
+                        .get("success")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    if ok {
+                        synced += 1;
+                    } else {
+                        failed += 1;
+                    }
+                    results.push(json!({
+                        "id": id,
+                        "action": if ok { "synced" } else { "failed" },
+                        "message": value.get("message").cloned().unwrap_or(Value::Null),
+                    }));
+                }
+                Err(error) => {
+                    failed += 1;
+                    results.push(json!({
+                        "id": id,
+                        "action": "error",
+                        "message": error.message,
+                    }));
+                }
+            }
+        }
+        Ok(json!({
+            "success": failed == 0,
+            "total": results.len(),
+            "synced": synced,
+            "failed": failed,
+            "results": results,
+        }))
+    }
+
+    async fn create_encounter_for_record(
+        &self,
+        record: &PrognasTbRecord,
+        config: &SatusehatConfig,
+    ) -> Result<(), (u16, String)> {
+        if record.tanggal_reg.trim().is_empty() || record.rm.trim().is_empty() {
+            return Err((0, "Tanggal register/No. RM TB kosong - Encounter tidak bisa dibuat.".to_owned()));
+        }
+        let icd = record.icd.trim();
+        if icd.is_empty() {
+            return Err((0, "ICD-10 TB kosong - Encounter tidak bisa dibuat.".to_owned()));
+        }
+        let token = satusehat_token(config)
+            .await
+            .map_err(|error| (0u16, error.message))?;
+        let dmy = ymd_dmy(&record.tanggal_reg);
+        let source = satusehat::simrs_encounter_source(
+            config,
+            &record.rm,
+            &record.regno,
+            &dmy,
+            &dmy,
+        )
+        .await
+        .map_err(|error| (error.status, error.message))?;
+        let doctor = source
+            .registrations
+            .iter()
+            .filter(|row| {
+                record.regno.trim().is_empty()
+                    || row.regno.trim().eq_ignore_ascii_case(record.regno.trim())
+            })
+            .map(|row| row.dokter.trim())
+            .find(|value| !value.is_empty())
+            .or_else(|| {
+                source
+                    .registrations
+                    .iter()
+                    .map(|row| row.dokter.trim())
+                    .find(|value| !value.is_empty())
+            })
+            .unwrap_or("")
+            .to_owned();
+        if doctor.is_empty() {
+            return Err((0, "Nama dokter/DPJP TB kosong - Encounter tidak bisa dibuat.".to_owned()));
+        }
+        let input = crate::pacs::eresume::patient_resolve_input_from_source(
+            &record.rm,
+            &record.nama,
+            &source,
+        );
+        let ihs = patient_resolver::resolve_patient_ihs(&token, &input)
+            .await
+            .map_err(|error| (0u16, error.to_string()))?;
+        let (practitioner_id, _) =
+            crate::pacs::eresume::find_practitioner(config, &token, config.org_id.trim(), &doctor)
+                .await
+                .map_err(|error| (0u16, error.message))?
+                .ok_or((0u16, format!("Practitioner \"{doctor}\" tidak ditemukan di SATUSEHAT.")))?;
+        let plan = encounter::plan_for_source(&record.jenis_layanan, "", &source.registrations);
+        let regno = if !record.regno.trim().is_empty() {
+            record.regno.trim().to_owned()
+        } else {
+            source
+                .registrations
+                .iter()
+                .map(|row| row.regno.trim())
+                .find(|value| !value.is_empty())
+                .unwrap_or("")
+                .to_owned()
+        };
+        let diagnosa = if record.diagnosa.trim().is_empty() {
+            icd.to_owned()
+        } else {
+            record.diagnosa.trim().to_owned()
+        };
+        let params = encounter::EncounterParams {
+            org_id: config.org_id.trim().to_owned(),
+            regno: if regno.is_empty() {
+                record.rm.trim().to_owned()
+            } else {
+                regno
+            },
+            patient_ihs: ihs.clone(),
+            patient_name: if record.nama.trim().is_empty() {
+                source.patient.nama.trim().to_owned()
+            } else {
+                record.nama.trim().to_owned()
+            },
+            practitioner_id: practitioner_id.clone(),
+            practitioner_name: doctor,
+            class_code: plan.class_code,
+            class_display: plan.class_display,
+            location_id: plan.location_id,
+            location_display: plan.location_display,
+            start: record.tanggal_reg.trim().to_owned(),
+            end: record.tanggal_reg.trim().to_owned(),
+            diagnoses: vec![(icd.to_owned(), diagnosa)],
+        };
+        let outcome = encounter::ensure_encounter(&token, &params, false)
+            .await
+            .map_err(|error| (error.status, error.message))?;
+        let mut store = self.load();
+        let Some(item) = store.records.iter_mut().find(|rec| rec.id == record.id) else {
+            return Err((0, "Data register TB tidak ditemukan.".to_owned()));
+        };
+        item.satusehat_encounter_id = outcome.encounter_id.clone();
+        item.id_encounter = outcome.encounter_id;
+        item.satusehat_patient_id = ihs.clone();
+        item.id_patient = ihs;
+        if let Some(condition_id) = outcome.condition_ids.first() {
+            item.satusehat_condition_id = condition_id.clone();
+        }
+        item.updated_at = audit::now_rfc3339();
+        self.save(&store).map_err(|error| (0u16, error.message))
+    }
+
     /// Tarik Register TB dari SIMRS, buat record baru, lalu sinkronkan EpisodeOfCare otomatis.
     pub async fn auto_sync(
         &self,
@@ -589,21 +786,37 @@ async fn sync_record(
         )
         .await
         .map_err(|error| (0u16, error.message))?;
-        let Some(row) = row else {
-            return Err((0, "Encounter SATUSEHAT belum tersedia. Pastikan kunjungan sudah berstatus \"Terkirim\" di monitoring SATUSEHAT SIMRS (menu IT → Satu Sehat → Monitoring).".to_owned()));
-        };
-        record.id_encounter = row.id_encounter.trim().to_owned();
-        if record.id_patient.trim().is_empty() {
-            record.id_patient = row.patient_ihs.trim().to_owned();
-        }
-        if record.regno.trim().is_empty() {
-            record.regno = row.regno.trim().to_owned();
-        }
-        if record.rm.trim().is_empty() {
-            record.rm = row.rm.trim().to_owned();
-        }
-        if record.nama.trim().is_empty() {
-            record.nama = row.nama.trim().to_owned();
+        if let Some(row) = row {
+            record.id_encounter = row.id_encounter.trim().to_owned();
+            if record.id_patient.trim().is_empty() {
+                record.id_patient = row.patient_ihs.trim().to_owned();
+            }
+            if record.regno.trim().is_empty() {
+                record.regno = row.regno.trim().to_owned();
+            }
+            if record.rm.trim().is_empty() {
+                record.rm = row.rm.trim().to_owned();
+            }
+            if record.nama.trim().is_empty() {
+                record.nama = row.nama.trim().to_owned();
+            }
+        } else {
+            let resume = crate::pacs::eresume::ResumeService::new()
+                .find_encounter_by_regno(&record.regno);
+            let Some(resume) = resume else {
+                return Err((0, "Encounter SATUSEHAT belum tersedia. Pastikan kunjungan sudah berstatus \"Terkirim\" di monitoring SATUSEHAT SIMRS (menu IT → Satu Sehat → Monitoring) atau Encounter E-Resume sudah dibuat.".to_owned()));
+            };
+            record.satusehat_encounter_id = resume.satusehat_encounter_id.trim().to_owned();
+            record.id_encounter = resume.satusehat_encounter_id.trim().to_owned();
+            if record.satusehat_patient_id.trim().is_empty() {
+                record.satusehat_patient_id = resume.satusehat_patient_id.trim().to_owned();
+            }
+            if record.id_patient.trim().is_empty() {
+                record.id_patient = record.satusehat_patient_id.clone();
+            }
+            if record.nama.trim().is_empty() {
+                record.nama = resume.nama.trim().to_owned();
+            }
         }
     }
     let encounter_id = if !record.satusehat_encounter_id.is_empty() {
@@ -984,6 +1197,14 @@ fn text(data: &Map<String, Value>, key: &str) -> String {
             _ => String::new(),
         })
         .unwrap_or_default()
+}
+
+fn ymd_dmy(value: &str) -> String {
+    let value = value.trim();
+    if value.len() >= 10 && value.as_bytes().get(4) == Some(&b'-') {
+        return format!("{}/{}/{}", &value[8..10], &value[5..7], &value[0..4]);
+    }
+    value.to_owned()
 }
 
 fn normalize_date(value: &str) -> String {

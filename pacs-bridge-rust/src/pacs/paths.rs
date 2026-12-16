@@ -43,6 +43,10 @@ pub fn prognas_tb_file() -> PathBuf {
     data_dir().join("prognas-tb.json")
 }
 
+pub fn hiv_register_file() -> PathBuf {
+    data_dir().join("hiv-register.json")
+}
+
 pub fn eresume_file() -> PathBuf {
     data_dir().join("e-resume.json")
 }

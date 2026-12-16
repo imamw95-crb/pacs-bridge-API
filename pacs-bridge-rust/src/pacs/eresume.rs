@@ -1392,6 +1392,150 @@ impl ResumeService {
             "results": results,
         }))
     }
+
+    /// Reset error lama (Patient IHS / ICD-10) lalu coba ulang Encounter + Composition dengan resolver baru.
+    pub async fn retry_patient_icd_errors(
+        &self,
+        limit: usize,
+        dry_run: bool,
+        user: &str,
+    ) -> Result<Value, BridgeError> {
+        let store = self.load();
+        let mut ranked: Vec<(u8, u64)> = store
+            .records
+            .iter()
+            .filter(|rec| {
+                rec.satusehat_sync_status == "error"
+                    && retryable_patient_icd_error(&rec.satusehat_sync_message)
+            })
+            .map(|rec| {
+                let lower = rec.satusehat_sync_message.to_lowercase();
+                let priority = if lower.contains("code not found") || lower.contains("duplicate") {
+                    0
+                } else {
+                    1
+                };
+                (priority, rec.id)
+            })
+            .collect();
+        ranked.sort_by_key(|(priority, id)| (*priority, *id));
+        let mut ids: Vec<u64> = ranked.into_iter().map(|(_, id)| id).collect();
+        if limit > 0 && ids.len() > limit {
+            ids.truncate(limit);
+        }
+        if dry_run {
+            return Ok(json!({
+                "success": true,
+                "dry_run": true,
+                "total": ids.len(),
+                "ids": ids,
+            }));
+        }
+        {
+            let mut store = self.load();
+            for id in &ids {
+                if let Some(rec) = store.records.iter_mut().find(|rec| rec.id == *id) {
+                    rec.satusehat_sync_status = "pending".to_owned();
+                    rec.satusehat_sync_message.clear();
+                    rec.updated_at = audit::now_rfc3339();
+                    rec.updated_by = user.to_owned();
+                }
+            }
+            self.save(&store)?;
+        }
+        let mut results = Vec::new();
+        let mut encounter_created = 0usize;
+        let mut synced = 0usize;
+        let mut failed = 0usize;
+        for id in ids {
+            let Some(record) = self.get(id) else {
+                continue;
+            };
+            if record.satusehat_encounter_id.trim().is_empty() {
+                match self.create_encounter(id, user, false).await {
+                    Ok(value) => {
+                        let ok = value
+                            .get("success")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        if !ok {
+                            failed += 1;
+                            results.push(json!({
+                                "id": id,
+                                "regno": record.regno,
+                                "rm": record.rm,
+                                "action": "encounter-failed",
+                                "message": value.get("message").cloned().unwrap_or(Value::Null),
+                            }));
+                            continue;
+                        }
+                        encounter_created += 1;
+                    }
+                    Err(error) => {
+                        failed += 1;
+                        results.push(json!({
+                            "id": id,
+                            "regno": record.regno,
+                            "rm": record.rm,
+                            "action": "encounter-error",
+                            "message": error.message,
+                        }));
+                        continue;
+                    }
+                }
+            }
+            let updated = self.get(id).unwrap_or(record);
+            if updated.satusehat_encounter_id.trim().is_empty() {
+                failed += 1;
+                results.push(json!({
+                    "id": id,
+                    "regno": updated.regno,
+                    "rm": updated.rm,
+                    "action": "no-encounter",
+                    "message": "Encounter belum tersedia",
+                }));
+                continue;
+            }
+            match self.sync(id, user).await {
+                Ok(value) => {
+                    let ok = value
+                        .get("success")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    if ok {
+                        synced += 1;
+                    } else {
+                        failed += 1;
+                    }
+                    results.push(json!({
+                        "id": id,
+                        "regno": updated.regno,
+                        "rm": updated.rm,
+                        "action": if ok { "synced" } else { "failed" },
+                        "message": value.get("message").cloned().unwrap_or(Value::Null),
+                    }));
+                }
+                Err(error) => {
+                    failed += 1;
+                    results.push(json!({
+                        "id": id,
+                        "regno": updated.regno,
+                        "rm": updated.rm,
+                        "action": "error",
+                        "message": error.message,
+                    }));
+                }
+            }
+        }
+        Ok(json!({
+            "success": failed == 0,
+            "total": results.len(),
+            "encounter_created": encounter_created,
+            "synced": synced,
+            "failed": failed,
+            "results": results,
+        }))
+    }
 }
 
 struct SimrsResumeRow {
@@ -1756,6 +1900,14 @@ fn patient_resolve_input(
     record: &ResumeRecord,
     source: &satusehat::SimrsEncounterSource,
 ) -> PatientResolveInput {
+    patient_resolve_input_from_source(&record.rm, &record.nama, source)
+}
+
+pub(crate) fn patient_resolve_input_from_source(
+    no_rkm_medis: &str,
+    nama_record: &str,
+    source: &satusehat::SimrsEncounterSource,
+) -> PatientResolveInput {
     let patient = &source.patient;
     let mother = source.mother.as_ref();
     let newborn = source.is_newborn || patient.is_newborn || mother.is_some();
@@ -1779,18 +1931,18 @@ fn patient_resolve_input(
     };
     let nik_ibu = mother_field(|info| &info.nik);
     let nama = if newborn {
-        if !record.nama.trim().is_empty() {
-            record.nama.trim().to_owned()
+        if !nama_record.trim().is_empty() {
+            nama_record.trim().to_owned()
         } else {
             strip_baby_suffix(&patient.nama)
         }
     } else if !patient.nama.trim().is_empty() {
         strip_baby_suffix(&patient.nama)
     } else {
-        record.nama.trim().to_owned()
+        nama_record.trim().to_owned()
     };
     PatientResolveInput {
-        no_rkm_medis: record.rm.trim().to_owned(),
+        no_rkm_medis: no_rkm_medis.trim().to_owned(),
         nama,
         nik,
         tgl_lahir: patient.tgl_lahir.trim().to_owned(),
@@ -2054,7 +2206,13 @@ async fn sync_record(
         record.satusehat_condition_ids = condition_ids.clone();
     }
 
-    let previous_id = record.satusehat_composition_id.trim().to_owned();
+    let mut previous_id = record.satusehat_composition_id.trim().to_owned();
+    if previous_id.is_empty()
+        && let Some(existing) = find_existing_composition(&token, &ihs, &encounter_id).await
+    {
+        previous_id = existing.clone();
+        record.satusehat_composition_id = existing;
+    }
     let action = if previous_id.is_empty() { "POST" } else { "PUT" };
     let payload = build_composition_payload(config, record, &condition_ids);
     let body_text = serde_json::to_string(&payload)
@@ -2079,12 +2237,43 @@ async fn sync_record(
                 (0u16, format!("Koneksi ke API SATUSEHAT gagal: {error}"))
             })?;
 
-    let status = response.status;
-    let body = response.body;
-    let decoded: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+    let mut status = response.status;
+    let mut body = response.body;
+    let mut decoded: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
     if !(200..300).contains(&status) {
-        return Err((status, extract_fhir_error(&decoded, &body, status)));
+        let message = extract_fhir_error(&decoded, &body, status);
+        if action == "POST" && message.to_ascii_lowercase().contains("duplicate") {
+            if let Some(existing) = find_existing_composition(&token, &ihs, &encounter_id).await {
+                record.satusehat_composition_id = existing.clone();
+                previous_id = existing.clone();
+                let payload = build_composition_payload(config, record, &condition_ids);
+                let body_text = serde_json::to_string(&payload).map_err(|error| {
+                    (0u16, format!("Gagal encode payload Composition: {error}"))
+                })?;
+                let url = format!(
+                    "{SATUSEHAT_BASE}/fhir-r4/v1/Composition/{}",
+                    encode(&existing)
+                );
+                let retry =
+                    crate::pacs::ss_http::request("PUT", &url, &headers, Some(&body_text), 30)
+                        .await
+                        .map_err(|error| {
+                            (0u16, format!("Koneksi ke API SATUSEHAT gagal: {error}"))
+                        })?;
+                status = retry.status;
+                body = retry.body;
+                decoded = serde_json::from_str(&body).unwrap_or(Value::Null);
+                if !(200..300).contains(&status) {
+                    return Err((status, extract_fhir_error(&decoded, &body, status)));
+                }
+            } else {
+                return Err((status, message));
+            }
+        } else {
+            return Err((status, message));
+        }
     }
+    let action = if previous_id.is_empty() { "POST" } else { "PUT" };
     let new_id = decoded
         .get("id")
         .and_then(Value::as_str)
@@ -2116,6 +2305,74 @@ async fn sync_record(
         extra_message,
         extra_summary,
     })
+}
+
+async fn find_existing_composition(
+    token: &str,
+    ihs: &str,
+    encounter_id: &str,
+) -> Option<String> {
+    let encounter_ref = format!("Encounter/{}", encounter_id.trim());
+    let urls = [
+        format!(
+            "{SATUSEHAT_BASE}/fhir-r4/v1/Composition?encounter={}&_count=20",
+            encode(&encounter_ref)
+        ),
+        format!(
+            "{SATUSEHAT_BASE}/fhir-r4/v1/Composition?subject={}&_count=100",
+            encode(&format!("Patient/{}", ihs.trim()))
+        ),
+    ];
+    for (index, url) in urls.iter().enumerate() {
+        let Ok((status, value)) = ss_get(token, url).await else {
+            continue;
+        };
+        if !(200..300).contains(&status) {
+            continue;
+        }
+        for resource in bundle_resources(&value) {
+            let Some(id) = resource
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            else {
+                continue;
+            };
+            let encounter_match = resource
+                .get("encounter")
+                .and_then(|value| value.get("reference"))
+                .and_then(Value::as_str)
+                .map(|value| value.trim().eq_ignore_ascii_case(&encounter_ref))
+                .unwrap_or(false);
+            let type_match = resource
+                .get("type")
+                .and_then(|value| value.get("coding"))
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items.iter().any(|coding| {
+                        coding
+                            .get("code")
+                            .and_then(Value::as_str)
+                            .map(|code| code.trim() == RESUME_TYPE_CODE)
+                            .unwrap_or(false)
+                    })
+                })
+                .unwrap_or(false);
+            if encounter_match || (index == 0 && type_match) || (index > 0 && encounter_match) {
+                return Some(id.to_owned());
+            }
+        }
+    }
+    None
+}
+
+fn retryable_patient_icd_error(message: &str) -> bool {
+    let lower = message.to_lowercase();
+    lower.contains("patient ihs id tidak ditemukan")
+        || lower.contains("code not found")
+        || lower.contains("ihs id pasien belum tersedia")
+        || lower.contains("found duplicate: composition")
 }
 
 fn satusehat_headers(token: &str, with_json: bool) -> Vec<(String, String)> {

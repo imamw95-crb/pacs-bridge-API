@@ -20,9 +20,45 @@ pub async fn sync_medication(
     /// Jalankan walau saklar `satusehat_enabled` nonaktif.
     #[arg(long)]
     force: bool,
+    /// Retry MedicationStatement yang gagal karena duplicate.
+    #[arg(long)]
+    retry_duplicates: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let quiet = console.is_quiet();
+    if retry_duplicates {
+        let result = match MedicationService::new()
+            .retry_duplicate_statements(limit, "console")
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => {
+                console.error(format!("retry-duplicates gagal: {}", error.message));
+                return Ok(1);
+            }
+        };
+        let num = |key: &str| result.get(key).and_then(Value::as_u64).unwrap_or(0);
+        if !quiet {
+            console.line(format!(
+                "retry MedicationStatement duplicate: total={} synced={} failed={}",
+                num("total"),
+                num("synced"),
+                num("failed")
+            ));
+            if let Some(items) = result.get("results").and_then(Value::as_array) {
+                for row in items {
+                    console.line(format!(
+                        "  id={} resume={} action={} {}",
+                        row.get("id").and_then(Value::as_u64).unwrap_or(0),
+                        row.get("resume_record_id").and_then(Value::as_u64).unwrap_or(0),
+                        row.get("action").and_then(Value::as_str).unwrap_or(""),
+                        row.get("message").and_then(Value::as_str).unwrap_or(""),
+                    ));
+                }
+            }
+        }
+        return Ok(u8::from(num("failed") > 0));
+    }
     let config = SatusehatConfig::load();
     if !config.configured() {
         if !quiet {

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
@@ -551,7 +551,18 @@
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #d6dde6; border-top-color: var(--accent); border-radius: 50%; animation: rot .7s linear infinite; }
   @keyframes rot { to { transform: rotate(360deg); } }
 </style>
-</head>
+<style>
+#hivtb .pt-tools{margin:12px 0 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+#hivtb .pt-tools label{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+#hivtb .pt-tools input,#hivtb .pt-tools select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px}
+#hivtb table{width:100%;border-collapse:collapse;font-size:12px}
+#hivtb th,#hivtb td{border-bottom:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top}
+#hivtb th{position:sticky;top:0;background:#f7f9fc;z-index:1}
+#hivtb .pt-badge{display:inline-block;padding:2px 6px;border-radius:999px;font-size:10.5px;font-weight:600}
+#hivtb .pt-badge.ok{background:#dcfce7;color:#166534}
+#hivtb .pt-badge.err{background:#fee2e2;color:#991b1b}
+#hivtb .pt-badge.warn{background:#fef3c7;color:#92400e}
+</style></head>
 <body>
 
 <!-- ============ LOGIN ============ -->
@@ -1070,6 +1081,7 @@
       <button type="button" class="int-tab" id="intTabPrognas" data-tab="prognas">Prognas TB</button>
       <button type="button" class="int-tab" id="intTabEresume" data-tab="eresume">E-Resume</button>
       <button type="button" class="int-tab" id="intTabImmunization" data-tab="immunization">Imunisasi</button>
+      <button type="button" class="int-tab" id="intTabHiv" data-tab="hiv">HIV</button>
     </div>
   </section>
 
@@ -1097,6 +1109,42 @@
       Pencocokan: No. RM (<code>PatientID</code> Orthanc) + tanggal registrasi SIMRS =
       <code>StudyDate</code> DICOM. Study tanpa <code>AccessionNumber</code> dilewati; study yang
       sudah dikirim tidak dikirim ulang (state di <code>data/satusehat-sent.json</code>).
+    </div>
+  </div>
+</div>
+
+<!-- ============ HIV REGISTER ============ -->
+<div id="hivtb" class="int-panel" style="display:none">
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>Register Pasien HIV</h3>
+        <div class="muted">Tarik laporan HIV SIMRS lalu kirim <strong>Encounter + Condition</strong> (ICD-10 B20–B24) ke SATUSEHAT.</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">Condition HIV</span>
+    </div>
+    <div id="hivAlert" class="muted" style="font-size:12px;margin:8px 0"></div>
+    <div class="row pt-tools">
+      <div><label for="hivTglAwal">Tgl. Reg Awal</label><input id="hivTglAwal" type="date"></div>
+      <div><label for="hivTglAkhir">Tgl. Reg Akhir</label><input id="hivTglAkhir" type="date"></div>
+      <div><label for="hivStatus">Status SATUSEHAT</label><select id="hivStatus"><option value="">SEMUA</option><option value="pending">Belum Sinkron</option><option value="synced">Terkirim</option><option value="error">Gagal</option></select></div>
+      <div style="min-width:200px"><label for="hivSearch">Cari</label><input id="hivSearch" placeholder="RM / Nama / NIK / ICD" style="width:100%"></div>
+      <div class="row" style="gap:6px">
+        <button class="ghost" id="btnHivFilter">Filter</button>
+        <button class="ghost" id="btnHivFetch">Fetch dari SIMRS</button>
+        <button class="primary" id="btnHivSyncAll">Sync Pending (25)</button>
+      </div>
+    </div>
+    <div id="hivSummary" class="muted" style="font-size:12px;margin-bottom:6px"></div>
+    <div style="overflow:auto;max-height:52vh;border:1px solid var(--line);border-radius:8px">
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr>
+          <th>No</th><th>Tgl. Reg</th><th>RM</th><th>Nama</th><th>NIK</th><th>Layanan</th>
+          <th>ICD</th><th>Diagnosa</th><th>Encounter</th><th>Status</th><th>Aksi</th>
+        </tr></thead>
+        <tbody id="hivTbody"></tbody>
+      </table>
     </div>
   </div>
 </div>
@@ -3998,6 +4046,132 @@ let pendingClearCallback = false;
     if (e.target && e.target.classList && e.target.classList.contains('ssChk')) updateSsSelection();
   });
 
+  /* ---------- hiv register ---------- */
+  let hivItems = [];
+  function hivAlert(message, kind) {
+    const el = $('hivAlert');
+    if (!el) return;
+    el.textContent = message || '';
+    el.style.color = kind === 'err' ? 'var(--danger)' : '';
+  }
+  function hivFilters() {
+    const qs = new URLSearchParams();
+    const vals = {
+      tgl_awal: ($('hivTglAwal') || {}).value || '',
+      tgl_akhir: ($('hivTglAkhir') || {}).value || '',
+      status_sync: ($('hivStatus') || {}).value || '',
+      search: (($('hivSearch') || {}).value || '').trim()
+    };
+    Object.keys(vals).forEach((k) => { if (vals[k]) qs.set(k, vals[k]); });
+    return qs.toString();
+  }
+  function hivBadge(item) {
+    const status = item.satusehat_sync_status || 'pending';
+    const cls = status === 'synced' ? 'ok' : (status === 'error' ? 'err' : 'warn');
+    const title = item.satusehat_sync_message ? ' title="' + esc(item.satusehat_sync_message) + '"' : '';
+    return '<span class="pt-badge ' + cls + '"' + title + '>' + esc(status) + '</span>';
+  }
+  function hivRender() {
+    const tbody = $('hivTbody');
+    if (!tbody) return;
+    if (!hivItems.length) {
+      tbody.innerHTML = '<tr><td colspan="11" class="muted" style="text-align:center;padding:18px">Belum ada data register HIV.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = hivItems.map((item, index) =>
+      '<tr>' +
+      '<td>' + (index + 1) + '</td>' +
+      '<td>' + esc(item.tanggal_reg || '') + '</td>' +
+      '<td>' + esc(item.rm || '') + '</td>' +
+      '<td>' + esc(item.nama || '') + '</td>' +
+      '<td>' + esc(item.nik || '') + '</td>' +
+      '<td>' + esc(item.jenis_layanan || '') + '</td>' +
+      '<td>' + esc(item.icd || '') + '</td>' +
+      '<td>' + esc(item.diagnosa || '') + '</td>' +
+      '<td>' + esc(item.satusehat_encounter_id || '—') + '</td>' +
+      '<td>' + hivBadge(item) + '</td>' +
+      '<td><button type="button" class="ghost hiv-sync" data-id="' + esc(item.id) + '">Sync SATUSEHAT</button></td>' +
+      '</tr>').join('');
+  }
+  async function hivLoad() {
+    hivAlert('');
+    $('hivSummary').textContent = 'Memuat data…';
+    try {
+      const qs = hivFilters();
+      const res = await api('hiv/registrations' + (qs ? '?' + qs : ''));
+      hivItems = res.items || [];
+      const s = res.summary || {};
+      $('hivSummary').textContent = 'Total ' + (s.total || 0) + ' · Belum Sinkron ' + (s.pending || 0) + ' · Terkirim ' + (s.synced || 0) + ' · Gagal ' + (s.error || 0);
+      hivRender();
+    } catch (err) {
+      $('hivSummary').textContent = '';
+      hivAlert('Gagal memuat data HIV: ' + err.message, 'err');
+    }
+  }
+  async function hivFetchFromSimrs(btn) {
+    if (btn) btn.disabled = true;
+    hivAlert('Menarik data HIV dari SIMRS…');
+    try {
+      const res = await api('hiv/fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tgl_awal: ($('hivTglAwal') || {}).value || '',
+          tgl_akhir: ($('hivTglAkhir') || {}).value || '',
+          days: 30
+        })
+      });
+      hivAlert('Fetch HIV selesai: baru ' + (res.inserted || 0) + ', update ' + (res.updated || 0) + ', total ' + (res.total || 0) + '.');
+      await hivLoad();
+      loadIntSummary();
+    } catch (err) {
+      hivAlert('Fetch HIV gagal: ' + err.message, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function hivSyncOne(id, btn) {
+    if (btn) btn.disabled = true;
+    hivAlert('Mengirim HIV ke SATUSEHAT…');
+    try {
+      const res = await api('hiv/registrations/' + encodeURIComponent(id) + '/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      hivAlert((res.success ? 'Berhasil: ' : 'Gagal: ') + (res.message || ''), res.success ? '' : 'err');
+      await hivLoad();
+      loadIntSummary();
+    } catch (err) {
+      hivAlert('Sync HIV gagal: ' + err.message, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function hivSyncAll(btn) {
+    if (btn) btn.disabled = true;
+    hivAlert('Mengirim batch HIV ke SATUSEHAT…');
+    try {
+      const res = await api('hiv/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit: 25 })
+      });
+      hivAlert('Sync HIV: terkirim ' + (res.synced || 0) + ', gagal ' + (res.failed || 0) + '.', res.failed ? 'err' : '');
+      await hivLoad();
+      loadIntSummary();
+    } catch (err) {
+      hivAlert('Sync batch HIV gagal: ' + err.message, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function openHivRegister() {
+    if ($('hivTglAwal') && !$('hivTglAwal').value) $('hivTglAwal').value = ptMonthStart();
+    if ($('hivTglAkhir') && !$('hivTglAkhir').value) $('hivTglAkhir').value = ptToday();
+    await hivLoad();
+  }
+
   /* ---------- prognas tb (sitb) ---------- */
   function ptToday() {
     const d = new Date();
@@ -4999,6 +5173,7 @@ let pendingClearCallback = false;
       medication_request: 'MedicationRequest',
       medication_dispense: 'MedicationDispense',
       medication_statement: 'MedicationStatement',
+      hiv_register: 'Register HIV',
       imaging_study: 'ImagingStudy'
     };
     try {
@@ -5077,7 +5252,7 @@ let pendingClearCallback = false;
       return;
     }
     document.title = 'Integrasi SatuSehat — RIS-HLS PATROL';
-    const validHash = ['#prognas', '#eresume', '#immunization'];
+    const validHash = ['#prognas', '#eresume', '#immunization', '#hiv'];
     const tab = validHash.includes(location.hash) ? location.hash.slice(1) : 'dicom';
     setIntegrationTab(tab, false);
   }
@@ -5085,19 +5260,22 @@ let pendingClearCallback = false;
     if (tab === 'prognas') return '#prognas';
     if (tab === 'eresume') return '#eresume';
     if (tab === 'immunization') return '#immunization';
+    if (tab === 'hiv') return '#hiv';
     return '';
   }
   async function setIntegrationTab(tab, push) {
-    const validTab = ['prognas', 'eresume', 'immunization'];
+    const validTab = ['prognas', 'eresume', 'immunization', 'hiv'];
     integrationTab = validTab.includes(tab) ? tab : 'dicom';
     if ($('satusehat')) $('satusehat').style.display = integrationTab === 'dicom' ? '' : 'none';
     if ($('prognastb')) $('prognastb').style.display = integrationTab === 'prognas' ? '' : 'none';
     if ($('eresume')) $('eresume').style.display = integrationTab === 'eresume' ? '' : 'none';
     if ($('immunization')) $('immunization').style.display = integrationTab === 'immunization' ? '' : 'none';
+    if ($('hivtb')) $('hivtb').style.display = integrationTab === 'hiv' ? '' : 'none';
     if ($('intTabDicom')) $('intTabDicom').classList.toggle('active', integrationTab === 'dicom');
     if ($('intTabPrognas')) $('intTabPrognas').classList.toggle('active', integrationTab === 'prognas');
     if ($('intTabEresume')) $('intTabEresume').classList.toggle('active', integrationTab === 'eresume');
     if ($('intTabImmunization')) $('intTabImmunization').classList.toggle('active', integrationTab === 'immunization');
+    if ($('intTabHiv')) $('intTabHiv').classList.toggle('active', integrationTab === 'hiv');
     loadIntSummary();
     if (push) {
       const url = basePath + 'integrasi-satusehat' + integrationTabHash(integrationTab);
@@ -5106,11 +5284,12 @@ let pendingClearCallback = false;
     if (integrationTab === 'prognas') await openPrognasTb();
     else if (integrationTab === 'eresume') await openEresume();
     else if (integrationTab === 'immunization') await openImmunization();
+    else if (integrationTab === 'hiv') await openHivRegister();
     else await openSatuSehat();
   }
   async function openIntegrationPage(tab) {
     if (currentRole !== 'admin') return;
-    const validTab = ['prognas', 'eresume', 'immunization'];
+    const validTab = ['prognas', 'eresume', 'immunization', 'hiv'];
     const target = validTab.includes(tab) ? tab : 'dicom';
     if (!isIntegrationLocation()) {
       history.pushState({ integration: target }, '', basePath + 'integrasi-satusehat' + integrationTabHash(target));
@@ -5193,6 +5372,17 @@ let pendingClearCallback = false;
   $('intTabImmunization').addEventListener('click', () => {
     history.pushState({ integration: 'immunization' }, '', basePath + 'integrasi-satusehat#immunization');
     setIntegrationTab('immunization', false);
+  });
+  if ($('intTabHiv')) $('intTabHiv').addEventListener('click', () => {
+    history.pushState({ integration: 'hiv' }, '', basePath + 'integrasi-satusehat#hiv');
+    setIntegrationTab('hiv', false);
+  });
+  if ($('btnHivFilter')) $('btnHivFilter').addEventListener('click', hivLoad);
+  if ($('btnHivFetch')) $('btnHivFetch').addEventListener('click', (e) => hivFetchFromSimrs(e.currentTarget));
+  if ($('btnHivSyncAll')) $('btnHivSyncAll').addEventListener('click', (e) => hivSyncAll(e.currentTarget));
+  if ($('hivTbody')) $('hivTbody').addEventListener('click', (e) => {
+    const btn = e.target.closest('.hiv-sync');
+    if (btn) hivSyncOne(btn.dataset.id, btn);
   });
   window.addEventListener('popstate', () => { if (currentUser) syncPageFromLocation(); });
 

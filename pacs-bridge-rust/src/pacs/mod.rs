@@ -5,6 +5,7 @@ pub mod config;
 pub mod encounter;
 pub mod eresume;
 pub mod error;
+pub mod hiv;
 pub mod immunization;
 pub mod kfa_master;
 pub mod lock;
