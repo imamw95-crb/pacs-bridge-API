@@ -1,4 +1,4 @@
-﻿# Catatan Teknis â€” E-Resume, Encounter & Composition SATUSEHAT (RIS Rust)
+# Catatan Teknis — E-Resume, Encounter & Composition SATUSEHAT (RIS Rust)
 
 Dokumen ini menjelaskan alur yang **sudah berjalan** di `pacs-bridge-rust` agar agen/developer
 tidak salah membuat Encounter dobel atau melanggar aturan prioritas SIMRS.
@@ -7,11 +7,11 @@ tidak salah membuat Encounter dobel atau melanggar aturan prioritas SIMRS.
 
 1. **Prioritas Encounter SIMRS.** Sebelum RIS membuat Encounter, cek
    `simrs_find_encounter(rm, regno, tanggal, "RANAP")` ke monitoring SIMRS.
-   Jika SIMRS sudah punya ID Encounter â†’ pakai ulang (`reused-simrs`), **jangan POST baru**.
+   Jika SIMRS sudah punya ID Encounter → pakai ulang (`reused-simrs`), **jangan POST baru**.
 2. **Batas umur 3 hari.** Encounter baru oleh RIS hanya boleh dibuat jika tanggal keluar/verifikasi
    E-Resume **sudah lebih dari 3 hari** (implementasi: `tanggal <= hari ini - 4 hari`).
-   Jika belum â†’ status `deferred`, pesan *â€œEncounter ditunda: â€¦ Prioritaskan pembuatan Encounter
-   dari SIMRS.â€* Jangan paksa buat.
+   Jika belum → status `deferred`, pesan *“Encounter ditunda: … Prioritaskan pembuatan Encounter
+   dari SIMRS.”* Jangan paksa buat.
 3. **Jangan dobel.** Sebelum membuat Encounter, RIS juga cek SATUSEHAT
    `GET /Encounter?subject=Patient/{ihs}` dan mencocokkan `identifier` regno atau `class + periode`.
    Record yang sudah punya `satusehat_encounter_id` langsung memakai ID itu.
@@ -19,23 +19,23 @@ tidak salah membuat Encounter dobel atau melanggar aturan prioritas SIMRS.
    tanpa `Encounter.diagnosis`.
 5. **Condition wajib reference Encounter.** Condition tidak boleh dibuat tanpa
    `Condition.encounter` (error `Reference is mandatory : Condition.encounter`).
-   Karena itu urutan wajib: **POST Encounter `in-progress` â†’ POST Condition â†’ PUT Encounter `finished`**.
+   Karena itu urutan wajib: **POST Encounter `in-progress` → POST Condition → PUT Encounter `finished`**.
 6. **Encounter SIMRS yang sudah `finished` tidak diubah.** Hanya dibaca/dipakai ulang.
    RIS tidak menghapus atau men-merge Encounter.
 7. **Jangan retry record `error` secara membabi buta** saat resume range; error per record disimpan
    untuk diperbaiki manual (NIK/Patient IHS tidak ada, ICD-10 tidak valid, diagnosa kosong, dll).
 8. **Tidak ada cron yang membuat Encounter.** Pembuatan hanya lewat tombol/command eksplisit.
-9. **Resolusi Patient IHS berlapis.** Cache lokal (`data/patient-ihs-cache.json` per No. RM) â†’
-   `GET /Patient?identifier=.../nik|NIK` â†’ fallback `POST /Patient` (Create by NIK) bila data
+9. **Resolusi Patient IHS berlapis.** Cache lokal (`data/patient-ihs-cache.json` per No. RM) →
+   `GET /Patient?identifier=.../nik|NIK` → fallback `POST /Patient` (Create by NIK) bila data
    demografi + 4 kode wilayah Kemendagri lengkap. Bayi baru lahir (flag bayi / usia < 1 tahun dan
    NIK kosong atau sama dengan KK/NIK ibu) memakai `identifier=.../nik-ibu|NIK_IBU` +
    `birthdate`, `contact` Next-of-Kin (`code=N`), `multipleBirthInteger`, `deceasedBoolean=false`,
    dan alamat dengan extension `administrativeCode`. Jangan POST Patient bila NIK tidak valid,
-   data wilayah belum lengkap, atau ditolak Dukcapil â€” catat status antrean, jangan retry buta.
+   data wilayah belum lengkap, atau ditolak Dukcapil — catat status antrean, jangan retry buta.
 
 ## 2. Diagram alur
 
-![Alur E-Resume â†’ Encounter â†’ Composition](satusehat-encounter-flow.svg)
+![Alur E-Resume → Encounter → Composition](satusehat-encounter-flow.svg)
 
 ```mermaid
 flowchart TD
@@ -46,7 +46,7 @@ flowchart TD
   D -- ada --> Z
   D -- tidak --> E{Tgl keluar > 3 hari?}
   E -- belum --> DEF[DITUNDA - prioritaskan SIMRS]
-  E -- sudah --> F[resolve_patient_ihs<br/>cache â†’ GET NIK/nik-ibu â†’ POST fallback]
+  E -- sudah --> F[resolve_patient_ihs<br/>cache → GET NIK/nik-ibu → POST fallback]
   F --> F1{Patient IHS dapat?}
   F1 -- tidak --> ERR[Catat INVALID_NIK / INCOMPLETE_DEMOGRAPHICS /<br/>NIK_NOT_FOUND_MPI / RETRY_ERROR]
   F1 -- ya --> FP[find_practitioner + plan class/location]
@@ -66,8 +66,8 @@ flowchart TD
 | Detail E-Resume | `e_rekammedik/addtraresume_ranapedit` | diagnosa utama/sekunder + ICD-10 |
 | Registrasi kunjungan | `registrasi_v2/listener_dt_mas_reg` | baris `mastersuin`, `kamar`, `tanggalreg`, `id_pasien` |
 | Pasien by RM | `registrasi_v2/listener_dt_mas_pasien` + `registrasi_v2/addpasienedit` | ambil `id_pasien` lalu NIK (`#ktp`/`#nikk`) |
-| Bayi baru lahir | `registrasi_v2/addpasienedit_bayilahir` (`parent_id` + `regno`) | `#ktp` sering sama dengan KK â†’ deteksi bayi; cari ibu lewat `listener_dt_mas_pasien` (`cst_nama`, P, lebih tua, KK sama, NIK valid) |
-| Kode wilayah Kemendagri | `satusehat/serverside_provinsi` â†’ `serverside_kabkota` â†’ `serverside_kecamatan` â†’ `serverside_desa` | form SIMRS memakai ID internal select2; resolve nama wilayah ke kode tanpa titik |
+| Bayi baru lahir | `registrasi_v2/addpasienedit_bayilahir` (`parent_id` + `regno`) | `#ktp` sering sama dengan KK → deteksi bayi; cari ibu lewat `listener_dt_mas_pasien` (`cst_nama`, P, lebih tua, KK sama, NIK valid) |
+| Kode wilayah Kemendagri | `satusehat/serverside_provinsi` → `serverside_kabkota` → `serverside_kecamatan` → `serverside_desa` | form SIMRS memakai ID internal select2; resolve nama wilayah ke kode tanpa titik |
 | NIK dokter | `personalia_new/listener_dt_mas_karyawan` + `ambil_data_karyawan` | fallback lookup Practitioner by NIK |
 | Monitoring Encounter | `simrs_find_encounter` | sumber utama reuse Encounter SIMRS |
 
@@ -78,7 +78,7 @@ Lookup SATUSEHAT:
 - Fallback pendaftaran Patient: `POST /fhir-r4/v1/Patient` (`identifier` NIK atau `nik-ibu`, `meta.profile`,
   `name`, `gender`, `birthDate`, `deceasedBoolean=false`, `multipleBirthInteger`, alamat +
   extension `administrativeCode` provinsi/kabupaten/kecamatan/kelurahan tanpa titik; bayi + `maritalStatus=S`,
-  `extension` birthPlace, `contact` Next-of-Kin `code=N`). Respons `400/422` â†’ parse `OperationOutcome`.
+  `extension` birthPlace, `contact` Next-of-Kin `code=N`). Respons `400/422` → parse `OperationOutcome`.
 - Practitioner by NIK: `GET /fhir-r4/v1/Practitioner?identifier=https://fhir.kemkes.go.id/id/nik|NIK`
   (nama dikembalikan ter-mask, jadi mapping disimpan di `data/practitioner-map.json`).
 - Master Location/Organization SIMRS (`satusehat/masterdata`) dipakai untuk ID Location.
@@ -156,8 +156,8 @@ Error yang sering muncul:
 
 ## 8. Checklist setelah perubahan
 
-1. `cargo test --lib` (suite saat ini 40 pass; toolchain Windows: `+stable-x86_64-pc-windows-gnu`).
+1. `cargo test --lib` (suite saat ini 52 pass; toolchain Windows: `+stable-x86_64-pc-windows-gnu`).
 2. Cek JS dashboard: `node --check` pada isi `<script>`.
 3. Deploy mengikuti `deploy/README.md`; verifikasi `/health` 200 dan `/audit` tanpa sesi 401.
-4. Uji **dry-run** dulu untuk 1â€“3 record sebelum batch besar.
+4. Uji **dry-run** dulu untuk 1–3 record sebelum batch besar.
 5. Jangan men-cek/klaim selesai tanpa melihat `satusehat_sync_status` dan ringkasan dashboard.

@@ -166,7 +166,7 @@ php -r "echo bin2hex(random_bytes(24)), PHP_EOL;"
 (`/health`, `/accession`, `/worklists*`, `/studies*`, `/instances*`, `GET /settings`);
 4 kelompok administratif **menolak** key dengan **403**: `GET /settings/api-key`,
 `PUT /settings`, `POST /settings/password`, `/users*`. Daftar per endpoint:
-[`API.md` §2](./API.md).
+[`API.md` §2](../API.md).
 
 ```bash
 curl -H "X-API-Key: $PACS_BRIDGE_KEY" http://pacs-bridge.test/health

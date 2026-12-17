@@ -4,6 +4,27 @@ Tulis ulang (rewrite) bridge SIMRS ↔ Orthanc dari PHP native ke **Laravel for 
 Perilaku REST API, format JSON, nama berkas, dan aturan MWL/study dijaga sama dengan
 implementasi PHP di root repo (`src/`, `public/index.php`).
 
+## Daftar Isi
+
+- [Peta PHP → Rust](#peta-php-rust)
+- [Prasyarat](#prasyarat)
+- [Build & jalankan](#build-jalankan)
+- [Konfigurasi](#konfigurasi)
+- [SatuSehat → DICOM Router Kemenkes](#satusehat-dicom-router-kemenkes)
+- [Prognas - Register Pasien TB (SITB)](#prognas-register-pasien-tb-sitb)
+- [E-Resume — Resume Medis Rawat Inap (Composition)](#eresume-resume-medis-rawat-inap-composition)
+- [Imunisasi — Pengeluaran Vaksin (Immunization)](#imunisasi-pengeluaran-vaksin-immunization)
+- [Obat E-Resume (Medication sample)](#obat-eresume-medication-sample)
+- [Instruksi Gizi — Transaksi Gizi Ranap (ServiceRequest)](#instruksi-gizi-transaksi-gizi-ranap-servicerequest)
+- [ServiceRequest Radiologi (untuk ImagingStudy / DICOM Router)](#servicerequest-radiologi-untuk-imagingstudy-dicom-router)
+- [Log Kirim SatuSehat (dashboard)](#log-kirim-satusehat-dashboard)
+- [MCP server log SATUSEHAT (untuk AI, hemat token)](#mcp-server-log-satusehat-untuk-ai-hemat-token)
+- [Perintah konsol](#perintah-konsol)
+- [Performa (diukur, bukan klaim)](#performa-diukur-bukan-klaim)
+- [Migrasi produksi ke `10.4.0.10` (ganti PHP, API & data tetap)](#migrasi-produksi-ke-104010-ganti-php-api-data-tetap)
+- [Perbedaan yang disengaja](#perbedaan-yang-disengaja)
+- [Verifikasi yang sudah dijalankan](#verifikasi-yang-sudah-dijalankan)
+
 ## Peta PHP → Rust
 
 | PHP | Rust | Isi |
