@@ -480,14 +480,21 @@ sync berikutnya memakai `PUT`.
 ## MCP server log SATUSEHAT (untuk AI, hemat token)
 
 - Lokasi: `tools/mcp-satusehat-log/server.py` (Python 3 stdlib, tanpa dependency; MCP stdio).
-- Konfigurasi VS Code: cetak `.vscode/mcp.json` (server `pacs-satusehat-log`) → minta
-  `X-API-Key` bridge saat start (`PACS_BRIDGE_KEY`), URL server `PACS_BRIDGE_URL`
-  (default `http://10.4.0.10`).
+- Konfigurasi VS Code: `.vscode/mcp.json` (server `pacs-satusehat-log`, env
+  `PACS_BRIDGE_URL=http://10.4.0.10`). **Tanpa `${input:}`** supaya server bisa langsung
+  start tanpa prompt: key dibaca dari env `PACS_BRIDGE_KEY` atau berkas `~/.pacs-bridge-key`
+  (atau `PACS_BRIDGE_KEY_FILE`).
+- Menyimpan key sekali: `python tools/mcp-satusehat-log/server.py --save-key <X-API-Key>`
+  → `~/.pacs-bridge-key` (di luar repo, jangan commit).
+- Cek cepat tanpa VS Code: `python tools/mcp-satusehat-log/server.py --check`
+  (sumber key + `GET /satusehat/summary`).
 - Tool: `satusehat_errors` (kelompok error + cause + saran — panggil pertama),
   `satusehat_log_search` (cari 1 baris log per kejadian), `satusehat_status` (jumlah
   terkirim/gagal/menunggu per resource), `satusehat_worker_runs` (event cron terbaru).
-- Uji tanpa MCP: `python tools/mcp-satusehat-log/server.py --call satusehat_errors "{\"days\":3,\"limit\":5}"`
-  (butuh env `PACS_BRIDGE_KEY`), `--tools` untuk daftar skema.
+- Bila VS Code belum memuat server: **Developer: Reload Window** lalu pastikan
+  `pacs-satusehat-log` berstatus Running (panel MCP / Output "MCP: pacs-satusehat-log").
+- Uji tanpa MCP: `python tools/mcp-satusehat-log/server.py --call satusehat_errors "{\"days\":3,\"limit\":5}"`,
+  `--tools` untuk daftar skema.
 
 ## Perintah konsol
 

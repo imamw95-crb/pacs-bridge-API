@@ -8,11 +8,16 @@ Tool yang disediakan (keluaran ringkas, bukan dump ribuan baris log):
   satusehat_worker_runs  - event worker cron (audit log) terbaru
 
 Konfigurasi (environment):
-  PACS_BRIDGE_URL  default http://10.4.0.10
-  PACS_BRIDGE_KEY  X-API-Key bridge (wajib; endpoint log memakai peran staf / API key)
+  PACS_BRIDGE_URL       default http://10.4.0.10
+  PACS_BRIDGE_KEY       X-API-Key bridge; bila kosong dibaca dari berkas key
+  PACS_BRIDGE_KEY_FILE  default ~/.pacs-bridge-key (baris pertama = key)
+
+Menyimpan key tanpa prompt VS Code:
+  python server.py --save-key <X-API-Key>   (ditulis ke ~/.pacs-bridge-key)
 
 Tanpa dependency eksternal: hanya standard library Python 3.
-Uji cepat tanpa MCP:  python server.py --call satusehat_errors {"days":3,"limit":5}
+Uji cepat tanpa MCP:  python server.py --check
+                      python server.py --call satusehat_errors {"days":3,"limit":5}
 """
 
 import json
@@ -23,22 +28,42 @@ import urllib.parse
 import urllib.request
 
 BASE_URL = os.environ.get("PACS_BRIDGE_URL", "http://10.4.0.10").rstrip("/")
-API_KEY = os.environ.get("PACS_BRIDGE_KEY", "").strip()
+KEY_FILE = os.environ.get(
+    "PACS_BRIDGE_KEY_FILE", os.path.join(os.path.expanduser("~"), ".pacs-bridge-key")
+)
 TIMEOUT = float(os.environ.get("PACS_BRIDGE_TIMEOUT", "90"))
 PROTOCOL_VERSION = "2024-11-05"
 
 
+def key_source():
+    """Kembalikan (key, sumber) tanpa pernah mencetak nilai key."""
+    env_value = os.environ.get("PACS_BRIDGE_KEY", "").strip()
+    if env_value:
+        return env_value, "env"
+    try:
+        with open(KEY_FILE, encoding="utf-8") as handle:
+            for line in handle:
+                value = line.strip()
+                if value:
+                    return value, "file " + KEY_FILE
+    except OSError:
+        return "", ""
+    return "", "file kosong " + KEY_FILE
+
+
 def api_get(path, params):
-    if not API_KEY:
+    api_key, source = key_source()
+    if not api_key:
         raise RuntimeError(
-            "PACS_BRIDGE_KEY belum diisi. Ambil dari dashboard -> Pengaturan -> API Bridge."
+            "X-API-Key bridge belum ada. Jalankan: python tools/mcp-satusehat-log/server.py "
+            "--save-key <X-API-Key>  (atau set env PACS_BRIDGE_KEY)."
         )
     clean = {key: value for key, value in params.items() if value not in (None, "")}
     url = BASE_URL + path
     if clean:
         url += "?" + urllib.parse.urlencode(clean)
     request = urllib.request.Request(
-        url, headers={"X-API-Key": API_KEY, "Accept": "application/json"}
+        url, headers={"X-API-Key": api_key, "Accept": "application/json"}
     )
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
@@ -361,9 +386,46 @@ def serve():
             )
 
 
+def save_key(value):
+    value = value.strip()
+    if not value:
+        raise SystemExit("key kosong")
+    with open(KEY_FILE, "w", encoding="utf-8") as handle:
+        handle.write(value + "\n")
+    try:
+        os.chmod(KEY_FILE, 0o600)
+    except OSError:
+        pass
+    return KEY_FILE
+
+
+def check():
+    api_key, source = key_source()
+    lines = [
+        "url   : " + BASE_URL,
+        "key   : " + (("ada (" + source + ")") if api_key else "BELUM ADA (jalankan --save-key)"),
+    ]
+    if not api_key:
+        print("\n".join(lines))
+        return 1
+    try:
+        lines.append(tool_status({}))
+    except RuntimeError as exc:
+        lines.append("gagal: " + str(exc))
+        print("\n".join(lines))
+        return 1
+    print("\n".join(lines))
+    return 0
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if len(sys.argv) >= 2 and sys.argv[1] == "--check":
+        raise SystemExit(check())
+    if len(sys.argv) >= 3 and sys.argv[1] == "--save-key":
+        print("key disimpan di " + save_key(sys.argv[2]))
+        return
     if len(sys.argv) >= 3 and sys.argv[1] == "--call":
         name = sys.argv[2]
         arguments = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
