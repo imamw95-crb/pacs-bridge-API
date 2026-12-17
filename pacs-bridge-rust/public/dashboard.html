@@ -1166,10 +1166,10 @@
     <div class="row">
       <div>
         <h3>Instruksi Gizi (Transaksi Gizi Ranap)</h3>
-        <div class="muted">Tarik order diet aktif SIMRS lalu kirim <strong>ServiceRequest</strong> (Nutrition therapy / Dietary regime) ke SATUSEHAT.</div>
+        <div class="muted">Tarik order diet aktif SIMRS lalu kirim <strong>NutritionOrder</strong> (oralDiet) ke SATUSEHAT.</div>
       </div>
       <div class="spacer"></div>
-      <span class="tag">ServiceRequest Gizi</span>
+      <span class="tag">NutritionOrder Gizi</span>
     </div>
     <div id="giziAlert" class="muted" style="font-size:12px;margin:8px 0"></div>
     <div class="row pt-tools">
@@ -1190,7 +1190,7 @@
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead><tr>
           <th>No</th><th>Tgl. Reg</th><th>RM</th><th>Nama</th><th>Ruangan</th><th>Diet</th>
-          <th>Diagnosa</th><th>DPJP</th><th>Encounter</th><th>ServiceRequest</th><th>Status</th><th>Aksi</th>
+          <th>Diagnosa</th><th>DPJP</th><th>Encounter</th><th>NutritionOrder</th><th>Status</th><th>Aksi</th>
         </tr></thead>
         <tbody id="giziTbody"></tbody>
       </table>
@@ -4343,7 +4343,7 @@ let pendingClearCallback = false;
       '<td>' + esc(item.diagnosa || '') + '</td>' +
       '<td>' + esc(item.dpjp || '') + '</td>' +
       '<td>' + esc(item.satusehat_encounter_id || '-') + '</td>' +
-      '<td>' + esc(item.satusehat_service_request_id || '-') + '</td>' +
+      '<td>' + esc(item.satusehat_nutrition_order_id || item.satusehat_service_request_id || '-') + '</td>' +
       '<td>' + giziBadge(item) + '</td>' +
       '<td><button type="button" class="ghost gizi-sync" data-id="' + esc(item.id) + '">Sync SATUSEHAT</button></td>' +
       '</tr>').join('');
@@ -4383,7 +4383,7 @@ let pendingClearCallback = false;
   }
   async function giziSyncOne(id, btn) {
     if (btn) btn.disabled = true;
-    giziAlert('Mengirim ServiceRequest gizi ke SATUSEHAT...');
+    giziAlert('Mengirim NutritionOrder gizi ke SATUSEHAT...');
     try {
       const res = await api('gizi/orders/' + encodeURIComponent(id) + '/sync', {
         method: 'POST',

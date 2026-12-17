@@ -153,7 +153,7 @@ pub async fn sync(
     let result = GiziService::new().sync(id, &admin_user(&context)).await?;
     let mut event = Map::new();
     event.insert("id".to_owned(), json!(id));
-    for key in ["success", "status", "message", "encounter_id", "service_request_id"] {
+    for key in ["success", "status", "message", "encounter_id", "nutrition_order_id"] {
         if let Some(value) = result.get(key) {
             event.insert(key.to_owned(), value.clone());
         }

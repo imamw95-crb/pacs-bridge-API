@@ -64,6 +64,8 @@ pub struct GiziRecord {
     #[serde(default)]
     pub satusehat_service_request_id: String,
     #[serde(default)]
+    pub satusehat_nutrition_order_id: String,
+    #[serde(default)]
     pub satusehat_sync_status: String,
     #[serde(default)]
     pub satusehat_sync_message: String,
@@ -323,7 +325,7 @@ impl GiziService {
                 record.satusehat_patient_id = hit.patient_id.clone();
                 record.satusehat_practitioner_id = hit.practitioner_id.clone();
                 record.satusehat_encounter_id = hit.encounter_id.clone();
-                record.satusehat_service_request_id = hit.service_request_id.clone();
+                record.satusehat_nutrition_order_id = hit.nutrition_order_id.clone();
                 record.satusehat_sync_status = "synced".to_owned();
                 record.satusehat_sync_message = hit.message.clone();
                 record.satusehat_synced_at = audit::now_rfc3339();
@@ -336,7 +338,7 @@ impl GiziService {
                     "success": true,
                     "message": hit.message,
                     "encounter_id": hit.encounter_id,
-                    "service_request_id": hit.service_request_id,
+                    "nutrition_order_id": hit.nutrition_order_id,
                     "user": user,
                 });
                 self.persist(&record, log)?;
@@ -345,7 +347,7 @@ impl GiziService {
                     "status": "synced",
                     "message": record.satusehat_sync_message,
                     "encounter_id": record.satusehat_encounter_id,
-                    "service_request_id": record.satusehat_service_request_id,
+                    "nutrition_order_id": record.satusehat_nutrition_order_id,
                     "record": record_value(&record),
                 }))
             }
@@ -420,6 +422,73 @@ impl GiziService {
                         "nama": rec.nama,
                         "diet": rec.diet_name,
                         "action": if ok { "synced" } else { "failed" },
+                        "message": value.get("message").cloned().unwrap_or(Value::Null),
+                    }));
+                }
+                Err(error) => {
+                    failed += 1;
+                    results.push(json!({
+                        "id": id,
+                        "rm": rec.rm,
+                        "nama": rec.nama,
+                        "diet": rec.diet_name,
+                        "action": "failed",
+                        "message": error.message,
+                    }));
+                }
+            }
+        }
+        Ok(json!({
+            "success": failed == 0,
+            "total": results.len(),
+            "synced": synced,
+            "failed": failed,
+            "results": results,
+        }))
+    }
+
+    /// Kirim ulang order gizi (NutritionOrder) untuk record yang belum punya ID NutritionOrder,
+    /// termasuk record lama yang sebelumnya terkirim sebagai ServiceRequest.
+    pub async fn resync_nutrition_orders(
+        &self,
+        limit: usize,
+        user: &str,
+    ) -> Result<Value, BridgeError> {
+        let store = self.load();
+        let mut ids: Vec<u64> = store
+            .records
+            .iter()
+            .filter(|rec| {
+                !rec.diet_name.trim().is_empty()
+                    && rec.satusehat_nutrition_order_id.trim().is_empty()
+            })
+            .map(|rec| rec.id)
+            .collect();
+        if limit > 0 && ids.len() > limit {
+            ids.truncate(limit);
+        }
+        let mut synced = 0usize;
+        let mut failed = 0usize;
+        let mut results = Vec::new();
+        for id in ids {
+            let Some(rec) = self.get(id) else {
+                continue;
+            };
+            match self.sync(id, user).await {
+                Ok(value) => {
+                    let ok = value.get("success").and_then(Value::as_bool).unwrap_or(false);
+                    if ok {
+                        synced += 1;
+                    } else {
+                        failed += 1;
+                    }
+                    results.push(json!({
+                        "id": id,
+                        "rm": rec.rm,
+                        "nama": rec.nama,
+                        "diet": rec.diet_name,
+                        "action": if ok { "synced" } else { "failed" },
+                        "nutrition_order_id": value.get("nutrition_order_id").cloned().unwrap_or(Value::Null),
                         "message": value.get("message").cloned().unwrap_or(Value::Null),
                     }));
                 }
@@ -560,7 +629,7 @@ struct GiziSyncHit {
     patient_id: String,
     practitioner_id: String,
     encounter_id: String,
-    service_request_id: String,
+    nutrition_order_id: String,
     message: String,
 }
 
@@ -703,14 +772,35 @@ async fn sync_gizi_record(
     }
 
     let org_id = config.org_id.trim();
-    let identifier_system = format!("http://sys-ids.kemkes.go.id/servicerequest/{org_id}");
+    let identifier_system = format!("http://sys-ids.kemkes.go.id/nutrition-order/{org_id}");
     let identifier_value = format!("gizi-{}", record.key.trim());
     let date_iso = ymd_jam_to_utc_iso(&record.tanggal_reg, &record.jam_reg);
     record.satusehat_patient_id = patient_id.clone();
     record.satusehat_practitioner_id = practitioner_id.clone();
     record.satusehat_encounter_id = encounter_id.clone();
+
+    let (diet_code, diet_display) = diet_type_snomed(&record.diet_name);
+    let mut oral_diet = json!({
+        "type": [{
+            "coding": [{
+                "system": "http://snomed.info/sct",
+                "code": diet_code,
+                "display": diet_display,
+            }],
+            "text": record.diet_name.trim(),
+        }],
+    });
+    let instruction = if !record.ket.trim().is_empty() {
+        record.ket.trim()
+    } else {
+        record.diet.trim()
+    };
+    if !instruction.is_empty() {
+        oral_diet["instruction"] = json!(instruction);
+    }
+
     let mut payload = json!({
-        "resourceType": "ServiceRequest",
+        "resourceType": "NutritionOrder",
         "identifier": [{
             "system": identifier_system,
             "use": "official",
@@ -718,52 +808,28 @@ async fn sync_gizi_record(
         }],
         "status": "active",
         "intent": "order",
-        "priority": "routine",
-        "category": [{
-            "coding": [{
-                "system": "http://snomed.info/sct",
-                "code": "386373004",
-                "display": "Nutrition therapy",
-            }]
-        }],
-        "code": {
-            "coding": [{
-                "system": "http://snomed.info/sct",
-                "code": "182922004",
-                "display": "Dietary regime",
-            }],
-            "text": record.diet_name.trim(),
-        },
-        "subject": {
+        "patient": {
             "reference": format!("Patient/{patient_id}"),
             "display": record.nama.trim(),
         },
         "encounter": {"reference": format!("Encounter/{encounter_id}")},
-        "occurrenceDateTime": date_iso,
-        "authoredOn": date_iso,
-        "requester": if practitioner_id.trim().is_empty() {
-            json!({"reference": format!("Organization/{org_id}")})
-        } else {
-            json!({
-                "reference": format!("Practitioner/{practitioner_id}"),
-                "display": record.dpjp.trim(),
-            })
-        },
-        "performer": [{
-            "reference": format!("Organization/{org_id}"),
-        }],
+        "dateTime": date_iso,
+        "oralDiet": oral_diet,
     });
-    if !record.diagnosa.trim().is_empty() {
+    if !practitioner_id.trim().is_empty() {
         if let Some(object) = payload.as_object_mut() {
             object.insert(
-                "reasonCode".to_owned(),
-                json!([{ "text": record.diagnosa.trim() }]),
+                "orderer".to_owned(),
+                json!({
+                    "reference": format!("Practitioner/{practitioner_id}"),
+                    "display": record.dpjp.trim(),
+                }),
             );
         }
     }
     let mut note_parts: Vec<String> = Vec::new();
-    if !record.diet.trim().is_empty() {
-        note_parts.push(format!("Diet: {}", record.diet.trim()));
+    if !record.diagnosa.trim().is_empty() {
+        note_parts.push(format!("Diagnosa: {}", record.diagnosa.trim()));
     }
     if !record.ranap.trim().is_empty() || !record.ruangan.trim().is_empty() {
         note_parts.push(format!(
@@ -784,10 +850,10 @@ async fn sync_gizi_record(
         }
     }
 
-    let mut existing_id = record.satusehat_service_request_id.trim().to_owned();
+    let mut existing_id = record.satusehat_nutrition_order_id.trim().to_owned();
     if existing_id.is_empty() {
         let search_url = format!(
-            "{SATUSEHAT_BASE}/fhir-r4/v1/ServiceRequest?identifier={}",
+            "{SATUSEHAT_BASE}/fhir-r4/v1/NutritionOrder?identifier={}",
             encode(&format!("{identifier_system}|{identifier_value}"))
         );
         if let Ok(response) = ss_send("GET", &search_url, &token, None).await {
@@ -817,14 +883,14 @@ async fn sync_gizi_record(
         }
     }
     let body = serde_json::to_string(&payload)
-        .map_err(|error| (0u16, format!("Gagal encode payload ServiceRequest Gizi: {error}")))?;
+        .map_err(|error| (0u16, format!("Gagal encode payload NutritionOrder Gizi: {error}")))?;
     let (method, url) = if existing_id.is_empty() {
-        ("POST", format!("{SATUSEHAT_BASE}/fhir-r4/v1/ServiceRequest"))
+        ("POST", format!("{SATUSEHAT_BASE}/fhir-r4/v1/NutritionOrder"))
     } else {
         (
             "PUT",
             format!(
-                "{SATUSEHAT_BASE}/fhir-r4/v1/ServiceRequest/{}",
+                "{SATUSEHAT_BASE}/fhir-r4/v1/NutritionOrder/{}",
                 encode(existing_id.trim())
             ),
         )
@@ -837,25 +903,25 @@ async fn sync_gizi_record(
         ));
     }
     let decoded: Value = serde_json::from_str(&response.body).unwrap_or(Value::Null);
-    let service_request_id = decoded
+    let nutrition_order_id = decoded
         .get("id")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .unwrap_or(existing_id);
-    if service_request_id.trim().is_empty() {
-        return Err((response.status, "Respons SATUSEHAT tidak memuat ID ServiceRequest.".to_owned()));
+    if nutrition_order_id.trim().is_empty() {
+        return Err((response.status, "Respons SATUSEHAT tidak memuat ID NutritionOrder.".to_owned()));
     }
     Ok(GiziSyncHit {
         patient_id,
         practitioner_id,
         encounter_id,
-        service_request_id: service_request_id.clone(),
+        nutrition_order_id: nutrition_order_id.clone(),
         message: if method == "POST" {
-            "ServiceRequest instruksi gizi berhasil dibuat di SATUSEHAT.".to_owned()
+            "NutritionOrder instruksi gizi berhasil dibuat di SATUSEHAT.".to_owned()
         } else {
-            "ServiceRequest instruksi gizi berhasil diperbarui di SATUSEHAT.".to_owned()
+            "NutritionOrder instruksi gizi berhasil diperbarui di SATUSEHAT.".to_owned()
         },
     })
 }
@@ -917,7 +983,7 @@ fn extract_satusehat_error(body: &str, status: u16) -> String {
     format!(
         "SATUSEHAT HTTP {status}: {}",
         if messages.is_empty() {
-            "ServiceRequest Gizi ditolak.".to_owned()
+            "NutritionOrder Gizi ditolak.".to_owned()
         } else {
             messages.join(" | ")
         }
@@ -943,6 +1009,33 @@ fn parse_diet(raw: &str) -> (String, String, String) {
         .to_owned();
     let diet = cleaned.trim().to_owned();
     (diet, diet_name, diagnosa)
+}
+
+/// Pemetaan nama diet SIMRS ke kode SNOMED CT (diet-type) untuk `NutritionOrder.oralDiet.type`.
+fn diet_type_snomed(diet_name: &str) -> (&'static str, &'static str) {
+    let upper = diet_name.to_uppercase();
+    let has = |needle: &str| upper.contains(needle);
+    if has("DM") || has("DIABETES") || has("DIABETIK") {
+        ("160670007", "Diabetic diet")
+    } else if has("TKTP") || has("TINGGI KALORI") || has("TINGGI PROTEIN") {
+        ("68097001", "Increased calorie diet")
+    } else if has("RG") || has("RENDAH GARAM") || has("LOW SODIUM") {
+        ("386619000", "Low sodium diet")
+    } else if has("PURIN") {
+        ("22745007", "Purine restricted diet")
+    } else if has("RENDAH PROTEIN") || has("R.PROTEIN") {
+        ("160673009", "Low protein diet")
+    } else if has("CAIR") || has("LIQUID") || has("SONDE") {
+        ("10888001", "Liquid diet")
+    } else if has("GINJAL") || has("RENAL") || has("CKD") {
+        ("33489005", "Renal disease diet")
+    } else if has("RENDAH LEMAK") || has("LOW FAT") {
+        ("16208003", "Low fat diet")
+    } else if has("LUNAK") || has("BUBUR") || has("SOFT") {
+        ("78150000", "Soft diet")
+    } else {
+        ("41449007", "General diet")
+    }
 }
 
 fn clean_html(raw: &str) -> String {
@@ -997,6 +1090,7 @@ fn record_value(rec: &GiziRecord) -> Value {
         "satusehat_practitioner_id": rec.satusehat_practitioner_id,
         "satusehat_encounter_id": rec.satusehat_encounter_id,
         "satusehat_service_request_id": rec.satusehat_service_request_id,
+        "satusehat_nutrition_order_id": rec.satusehat_nutrition_order_id,
         "satusehat_sync_status": rec.satusehat_sync_status,
         "satusehat_sync_message": rec.satusehat_sync_message,
         "satusehat_synced_at": rec.satusehat_synced_at,
@@ -1097,7 +1191,7 @@ fn days_in_month(year: i32, month: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_diet, ymd_jam_to_utc_iso};
+    use super::{diet_type_snomed, parse_diet, ymd_jam_to_utc_iso};
 
     #[test]
     fn diet_dash_dianggap_kosong() {
@@ -1113,6 +1207,14 @@ mod tests {
         );
         assert_eq!(name, "NASI-TKTP");
         assert_eq!(diagnosa, "Ca thyroid post isthmolobectomy dekstra");
+    }
+
+    #[test]
+    fn diet_snomed_mapping() {
+        assert_eq!(diet_type_snomed("BUBUR-DM (DIET DIABETES MELITUS)").0, "160670007");
+        assert_eq!(diet_type_snomed("NASI-TKTP").0, "68097001");
+        assert_eq!(diet_type_snomed("BUBUR-RG (RENDAH GARAM)").0, "386619000");
+        assert_eq!(diet_type_snomed("NASI-BIASA").0, "41449007");
     }
 
     #[test]

@@ -254,7 +254,7 @@ pub async fn summary(
         ),
         resource_row(
             "gizi",
-            "Instruksi Gizi (ServiceRequest)",
+            "Instruksi Gizi (NutritionOrder)",
             gizi_sent,
             gizi_failed,
             gizi_waiting,
