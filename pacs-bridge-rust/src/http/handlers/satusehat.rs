@@ -82,7 +82,7 @@ fn medication_resource_counts(records: &[Value], id_field: &str, source: &str) -
 pub async fn summary(
     Extension(context): Extension<AuthContext>,
 ) -> Result<Response, BridgeError> {
-    auth::require_staff(&context)?;
+    auth::require_admin(&context)?;
     let config = SatusehatConfig::load();
     let eresume_items = ResumeService::new().list(&ResumeFilter::default());
     let prognas_items = PrognasService::new().list(&PrognasFilter::default());
@@ -295,7 +295,7 @@ pub async fn log(
     Extension(context): Extension<AuthContext>,
     request: Request,
 ) -> Result<Response, BridgeError> {
-    auth::require_staff(&context)?;
+    auth::require_admin(&context)?;
     let query = respond::query_map(&request);
     let resource = respond::query_value(&query, "resource").to_lowercase();
     let status = respond::query_value(&query, "status").to_lowercase();
@@ -329,7 +329,7 @@ pub async fn log_errors(
     Extension(context): Extension<AuthContext>,
     request: Request,
 ) -> Result<Response, BridgeError> {
-    auth::require_staff(&context)?;
+    auth::require_admin(&context)?;
     let query = respond::query_map(&request);
     let resource = respond::query_value(&query, "resource").to_lowercase();
     let days = respond::query_value(&query, "days")

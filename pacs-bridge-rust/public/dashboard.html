@@ -3977,6 +3977,7 @@ let pendingClearCallback = false;
 
   /* ---------- settings ---------- */
   async function openSettings() {
+    if (currentRole !== 'admin') return;
     $('settings').classList.add('open');
     $('btnSaveSettings').disabled = true;
     try {
@@ -5631,6 +5632,10 @@ let pendingClearCallback = false;
     if ($('integrationPage')) $('integrationPage').style.display = showIntegration ? '' : 'none';
     if (!showIntegration) {
       document.title = 'RIS-HLS PATROL — PACS Bridge API Worklist DICOM';
+      // Non-admin membuka URL integrasi langsung: kembalikan ke dashboard.
+      if (currentRole !== 'admin' && isIntegrationLocation()) {
+        history.replaceState({}, '', basePath + 'dashboard');
+      }
       return;
     }
     document.title = 'Integrasi SatuSehat — RIS-HLS PATROL';
