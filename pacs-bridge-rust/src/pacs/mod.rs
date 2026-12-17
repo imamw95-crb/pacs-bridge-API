@@ -24,6 +24,7 @@ pub mod respond;
 pub mod satusehat;
 pub mod settings;
 pub mod ss_http;
+pub mod ss_log;
 pub mod studies;
 pub mod watermark;
 pub mod worklist;

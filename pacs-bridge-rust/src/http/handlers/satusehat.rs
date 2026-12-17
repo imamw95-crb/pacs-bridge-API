@@ -82,7 +82,7 @@ fn medication_resource_counts(records: &[Value], id_field: &str, source: &str) -
 pub async fn summary(
     Extension(context): Extension<AuthContext>,
 ) -> Result<Response, BridgeError> {
-    auth::require_admin(&context)?;
+    auth::require_staff(&context)?;
     let config = SatusehatConfig::load();
     let eresume_items = ResumeService::new().list(&ResumeFilter::default());
     let prognas_items = PrognasService::new().list(&PrognasFilter::default());
@@ -287,6 +287,70 @@ pub async fn summary(
             "master_downloaded_at": kfa_master.get("downloaded_at").cloned().unwrap_or_else(|| json!("")),
             "master_file_size": kfa_master.get("file_size").and_then(Value::as_u64).unwrap_or(0),
         },
+    })))
+}
+
+/// `GET /satusehat/log` — ringkasan log pengiriman SATUSEHAT (per record + event worker).
+pub async fn log(
+    Extension(context): Extension<AuthContext>,
+    request: Request,
+) -> Result<Response, BridgeError> {
+    auth::require_staff(&context)?;
+    let query = respond::query_map(&request);
+    let resource = respond::query_value(&query, "resource").to_lowercase();
+    let status = respond::query_value(&query, "status").to_lowercase();
+    let search = respond::query_value(&query, "q");
+    let limit = respond::query_value(&query, "limit")
+        .parse::<usize>()
+        .unwrap_or(200)
+        .clamp(1, 500);
+    let items = crate::pacs::ss_log::recent(&resource, &status, &search, limit);
+    let success = items
+        .iter()
+        .filter(|row| row.get("status").and_then(Value::as_str) == Some("success"))
+        .count();
+    let failed = items
+        .iter()
+        .filter(|row| row.get("status").and_then(Value::as_str) == Some("failed"))
+        .count();
+    Ok(respond::ok(json!({
+        "summary": {
+            "total": items.len(),
+            "success": success,
+            "failed": failed,
+        },
+        "items": items,
+    })))
+}
+
+/// `GET /satusehat/log/errors?resource=&days=7&limit=12` — log gagal dikelompokkan
+/// per pola pesan (jumlah, contoh record, dugaan penyebab, saran).
+pub async fn log_errors(
+    Extension(context): Extension<AuthContext>,
+    request: Request,
+) -> Result<Response, BridgeError> {
+    auth::require_staff(&context)?;
+    let query = respond::query_map(&request);
+    let resource = respond::query_value(&query, "resource").to_lowercase();
+    let days = respond::query_value(&query, "days")
+        .parse::<u32>()
+        .unwrap_or(7)
+        .min(365);
+    let limit = respond::query_value(&query, "limit")
+        .parse::<usize>()
+        .unwrap_or(12)
+        .clamp(1, 100);
+    let items = crate::pacs::ss_log::error_groups(&resource, days, limit);
+    let total: u64 = items
+        .iter()
+        .filter_map(|row| row.get("count").and_then(Value::as_u64))
+        .sum();
+    Ok(respond::ok(json!({
+        "days": days,
+        "resource": if resource.is_empty() { "semua".to_owned() } else { resource },
+        "groups": items.len(),
+        "failed": total,
+        "items": items,
     })))
 }
 

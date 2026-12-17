@@ -445,6 +445,14 @@
   #prognastb .pt-badge.err, #eresume .pt-badge.err { background: #fee2e2; color: #991b1b; }
   #prognastb .pt-badge.warn, #eresume .pt-badge.warn { background: #fef3c7; color: #92400e; }
   #prognastb .pt-badge.info, #eresume .pt-badge.info { background: #dbeafe; color: #1e40af; }
+  #sslogtb .pt-tools { margin: 14px 0 10px; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  #sslogtb .pt-tools label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 3px; }
+  #sslogtb .pt-tools input, #sslogtb .pt-tools select { font-size: 12.5px; padding: 6px 8px; }
+  #sslogtb table th { position: sticky; top: 0; background: #f7f9fc; z-index: 1; white-space: nowrap; font-weight: 600; text-align: left; padding: 6px 7px; border-bottom: 1px solid var(--line); }
+  #sslogtb table td { padding: 6px 7px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #sslogtb .pt-badge { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  #sslogtb .pt-badge.ok { background: #dcfce7; color: #166534; }
+  #sslogtb .pt-badge.err { background: #fee2e2; color: #991b1b; }
   #prognastb .pt-detail, #eresume .pt-detail { background: #fbfcfe; padding: 10px 12px; font-size: 12px; }
   #prognastb .pt-detail table, #eresume .pt-detail table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
   #prognastb .pt-detail th, #prognastb .pt-detail td, #eresume .pt-detail th, #eresume .pt-detail td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; }
@@ -1084,6 +1092,7 @@
       <button type="button" class="int-tab" id="intTabHiv" data-tab="hiv">HIV</button>
       <button type="button" class="int-tab" id="intTabGizi" data-tab="gizi">Instruksi Gizi</button>
       <button type="button" class="int-tab" id="intTabRadiologi" data-tab="radiologi">Radiologi</button>
+      <button type="button" class="int-tab" id="intTabLog" data-tab="log">Log Kirim</button>
     </div>
   </section>
 
@@ -1216,6 +1225,52 @@
           <th>Tindakan</th><th>LOINC</th><th>ServiceRequest</th><th>Status</th>
         </tr></thead>
         <tbody id="radTbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ============ LOG KIRIM SATUSEHAT ============ -->
+<div id="sslogtb" class="int-panel" style="display:none">
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>Log Kirim SatuSehat</h3>
+        <div class="muted">Riwayat pengiriman resource SATUSEHAT: log per record (berhasil/gagal, HTTP status, pesan) dan ringkasan worker cron.</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">Log Pengiriman</span>
+    </div>
+    <div id="logAlert" class="muted" style="font-size:12px;margin:8px 0"></div>
+    <div class="row pt-tools">
+      <div><label for="logResource">Resource</label><select id="logResource">
+        <option value="">SEMUA</option>
+        <option value="e-resume">Composition (E-Resume)</option>
+        <option value="immunization">Immunization</option>
+        <option value="prognas-tb">EpisodeOfCare (Prognas TB)</option>
+        <option value="medication">Medication (E-Resume)</option>
+        <option value="medication_statement">MedicationStatement (RM Digital)</option>
+        <option value="hiv-register">Register HIV</option>
+        <option value="gizi">Instruksi Gizi</option>
+        <option value="radiologi">ServiceRequest Radiologi</option>
+        <option value="worker">Worker (cron)</option>
+      </select></div>
+      <div><label for="logStatus">Status</label><select id="logStatus">
+        <option value="">SEMUA</option>
+        <option value="success">Berhasil</option>
+        <option value="failed">Gagal</option>
+      </select></div>
+      <div><label for="logLimit">Jumlah</label><input id="logLimit" type="number" min="10" max="500" value="200" style="width:100px"></div>
+      <div class="row" style="gap:6px"><button class="primary" id="btnLogRefresh">Refresh</button></div>
+    </div>
+    <div id="logSummary" class="muted" style="font-size:12px;margin-bottom:6px"></div>
+    <div style="overflow:auto;max-height:56vh;border:1px solid var(--line);border-radius:8px">
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr>
+          <th>Waktu</th><th>Resource</th><th>Pasien / RM</th><th>Aksi</th><th>HTTP</th>
+          <th>Status</th><th>Pesan</th><th>User</th>
+        </tr></thead>
+        <tbody id="logTbody"></tbody>
       </table>
     </div>
   </div>
@@ -4438,6 +4493,67 @@ let pendingClearCallback = false;
     await radLoad();
   }
 
+  /* ---------- log kirim satusehat ---------- */
+  let logItems = [];
+  function logAlert(message, kind) {
+    const el = $('logAlert');
+    if (!el) return;
+    el.textContent = message || '';
+    el.style.color = kind === 'err' ? 'var(--danger)' : '';
+  }
+  function logBadge(status) {
+    const ok = status === 'success';
+    return '<span class="pt-badge ' + (ok ? 'ok' : 'err') + '">' + esc(ok ? 'berhasil' : 'gagal') + '</span>';
+  }
+  function logRender() {
+    const tbody = $('logTbody');
+    if (!tbody) return;
+    if (!logItems.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">Belum ada log.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = logItems.map((item) => {
+      const when = String(item.ts || '').replace('T', ' ').slice(0, 19);
+      const who = [item.nama, item.rm, item.regno].filter(Boolean).join(' / ');
+      const detail = item.detail ? ' - ' + item.detail : '';
+      return '<tr>' +
+        '<td>' + esc(when) + '</td>' +
+        '<td>' + esc(item.resource_label || item.resource || '') + '</td>' +
+        '<td>' + esc(who) + '</td>' +
+        '<td>' + esc(item.action || '') + '</td>' +
+        '<td>' + esc(item.http_status == null ? '-' : item.http_status) + '</td>' +
+        '<td>' + logBadge(item.status) + '</td>' +
+        '<td>' + esc((item.message || '') + detail) + '</td>' +
+        '<td>' + esc(item.user || '-') + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+  async function logLoad() {
+    logAlert('');
+    $('logSummary').textContent = 'Memuat log...';
+    try {
+      const qs = new URLSearchParams();
+      const res0 = ($('logResource') || {}).value || '';
+      const st = ($('logStatus') || {}).value || '';
+      const lim = ($('logLimit') || {}).value || '200';
+      if (res0) qs.set('resource', res0);
+      if (st) qs.set('status', st);
+      if (lim) qs.set('limit', lim);
+      const query = qs.toString();
+      const res = await api('satusehat/log' + (query ? '?' + query : ''));
+      logItems = res.items || [];
+      const s = res.summary || {};
+      $('logSummary').textContent = 'Ditampilkan ' + (s.total || 0) + ' baris terbaru | Berhasil ' + (s.success || 0) + ' | Gagal ' + (s.failed || 0);
+      logRender();
+    } catch (err) {
+      $('logSummary').textContent = '';
+      logAlert('Gagal memuat log: ' + err.message, 'err');
+    }
+  }
+  async function openLog() {
+    await logLoad();
+  }
+
   /* ---------- prognas tb (sitb) ---------- */
   function ptToday() {
     const d = new Date();
@@ -5518,7 +5634,7 @@ let pendingClearCallback = false;
       return;
     }
     document.title = 'Integrasi SatuSehat — RIS-HLS PATROL';
-    const validHash = ['#prognas', '#eresume', '#immunization', '#hiv', '#gizi', '#radiologi'];
+    const validHash = ['#prognas', '#eresume', '#immunization', '#hiv', '#gizi', '#radiologi', '#log'];
     const tab = validHash.includes(location.hash) ? location.hash.slice(1) : 'dicom';
     setIntegrationTab(tab, false);
   }
@@ -5529,10 +5645,11 @@ let pendingClearCallback = false;
     if (tab === 'hiv') return '#hiv';
     if (tab === 'gizi') return '#gizi';
     if (tab === 'radiologi') return '#radiologi';
+    if (tab === 'log') return '#log';
     return '';
   }
   async function setIntegrationTab(tab, push) {
-    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi'];
+    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi', 'log'];
     integrationTab = validTab.includes(tab) ? tab : 'dicom';
     if ($('satusehat')) $('satusehat').style.display = integrationTab === 'dicom' ? '' : 'none';
     if ($('prognastb')) $('prognastb').style.display = integrationTab === 'prognas' ? '' : 'none';
@@ -5541,6 +5658,7 @@ let pendingClearCallback = false;
     if ($('hivtb')) $('hivtb').style.display = integrationTab === 'hiv' ? '' : 'none';
     if ($('gizitb')) $('gizitb').style.display = integrationTab === 'gizi' ? '' : 'none';
     if ($('radiologitb')) $('radiologitb').style.display = integrationTab === 'radiologi' ? '' : 'none';
+    if ($('sslogtb')) $('sslogtb').style.display = integrationTab === 'log' ? '' : 'none';
     if ($('intTabDicom')) $('intTabDicom').classList.toggle('active', integrationTab === 'dicom');
     if ($('intTabPrognas')) $('intTabPrognas').classList.toggle('active', integrationTab === 'prognas');
     if ($('intTabEresume')) $('intTabEresume').classList.toggle('active', integrationTab === 'eresume');
@@ -5548,6 +5666,7 @@ let pendingClearCallback = false;
     if ($('intTabHiv')) $('intTabHiv').classList.toggle('active', integrationTab === 'hiv');
     if ($('intTabGizi')) $('intTabGizi').classList.toggle('active', integrationTab === 'gizi');
     if ($('intTabRadiologi')) $('intTabRadiologi').classList.toggle('active', integrationTab === 'radiologi');
+    if ($('intTabLog')) $('intTabLog').classList.toggle('active', integrationTab === 'log');
     loadIntSummary();
     if (push) {
       const url = basePath + 'integrasi-satusehat' + integrationTabHash(integrationTab);
@@ -5559,11 +5678,12 @@ let pendingClearCallback = false;
     else if (integrationTab === 'hiv') await openHivRegister();
     else if (integrationTab === 'gizi') await openGizi();
     else if (integrationTab === 'radiologi') await openRadiologi();
+    else if (integrationTab === 'log') await openLog();
     else await openSatuSehat();
   }
   async function openIntegrationPage(tab) {
     if (currentRole !== 'admin') return;
-    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi'];
+    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi', 'log'];
     const target = validTab.includes(tab) ? tab : 'dicom';
     if (!isIntegrationLocation()) {
       history.pushState({ integration: target }, '', basePath + 'integrasi-satusehat' + integrationTabHash(target));
@@ -5659,6 +5779,11 @@ let pendingClearCallback = false;
     history.pushState({ integration: 'radiologi' }, '', basePath + 'integrasi-satusehat#radiologi');
     setIntegrationTab('radiologi', false);
   });
+  if ($('intTabLog')) $('intTabLog').addEventListener('click', () => {
+    history.pushState({ integration: 'log' }, '', basePath + 'integrasi-satusehat#log');
+    setIntegrationTab('log', false);
+  });
+  if ($('btnLogRefresh')) $('btnLogRefresh').addEventListener('click', logLoad);
   if ($('btnRadFilter')) $('btnRadFilter').addEventListener('click', radLoad);
   if ($('btnRadSync')) $('btnRadSync').addEventListener('click', (e) => radSync(e.currentTarget));
   if ($('btnHivFilter')) $('btnHivFilter').addEventListener('click', hivLoad);

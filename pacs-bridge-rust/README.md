@@ -457,6 +457,38 @@ sync berikutnya memakai `PUT`.
 - **Cron**: `pacs:sync-radiologi --quiet --days 7 --limit 25` menit `:35` tiap jam (lock global),
   lalu `pacs:send-satusehat` tiap 15 menit mengirim study yang ServiceRequest-nya sudah ada.
 
+## Log Kirim SatuSehat (dashboard)
+
+- **API**: `GET /satusehat/log?resource=&status=&limit=` (manager) — menggabungkan log per record
+  dari store JSON (`e-resume.json`, `immunization.json`, `prognas-tb.json`, `medication.json`
+  termasuk MedicationStatement RM Digital, `hiv-register.json`, `gizi-orders.json`,
+  `radiologi-service-requests.json`) dengan event worker dari `data/audit.log`
+  (`satusehat.send`, `*.auto_sync`). `resource` = `e-resume`/`immunization`/`prognas-tb`/
+  `medication`/`medication_statement`/`hiv-register`/`gizi`/`radiologi`/`worker`;
+  `status` = `success`/`failed`; `limit` 1-500 (default 200, urut terbaru).
+- **Respons**: `{"summary":{"total","success","failed"},"items":[{ts,resource,resource_label,rm,
+  nama,regno,detail,action,http_status,status,message,user,ref_id}]}`.
+- **UI**: tab **Log Kirim** di halaman Integrasi SatuSehat (filter resource/status/jumlah + Refresh).
+- **Kelompok error**: `GET /satusehat/log/errors?resource=&days=7&limit=12` — log gagal
+  dikelompokkan per pola pesan (UUID/tanggal/angka panjang/isi tanda kutip jadi placeholder
+  `<uuid>`/`<date>`/`<n>`/`<str>`), berisi `count`, `records`, `http_status`, `last_seen`,
+  `cause`, `hint`, `pattern`, `example`, `samples` (3 record contoh). Urut jumlah terbanyak.
+- **Pencarian**: `GET /satusehat/log?q=` mencocokkan RM/regno/nama/detail/pesan/UUID (semua kata
+  harus cocok). Ketiga endpoint log/summary menerima **sesi staf atau `X-API-Key`**
+  (`require_staff`), bukan hanya sesi manager.
+
+## MCP server log SATUSEHAT (untuk AI, hemat token)
+
+- Lokasi: `tools/mcp-satusehat-log/server.py` (Python 3 stdlib, tanpa dependency; MCP stdio).
+- Konfigurasi VS Code: cetak `.vscode/mcp.json` (server `pacs-satusehat-log`) → minta
+  `X-API-Key` bridge saat start (`PACS_BRIDGE_KEY`), URL server `PACS_BRIDGE_URL`
+  (default `http://10.4.0.10`).
+- Tool: `satusehat_errors` (kelompok error + cause + saran — panggil pertama),
+  `satusehat_log_search` (cari 1 baris log per kejadian), `satusehat_status` (jumlah
+  terkirim/gagal/menunggu per resource), `satusehat_worker_runs` (event cron terbaru).
+- Uji tanpa MCP: `python tools/mcp-satusehat-log/server.py --call satusehat_errors "{\"days\":3,\"limit\":5}"`
+  (butuh env `PACS_BRIDGE_KEY`), `--tools` untuk daftar skema.
+
 ## Perintah konsol
 
 ```powershell

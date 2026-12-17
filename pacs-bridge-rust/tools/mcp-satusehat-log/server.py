@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""MCP stdio server: periksa log & error sinkronisasi SATUSEHAT di RIS (hemat token).
+
+Tool yang disediakan (keluaran ringkas, bukan dump ribuan baris log):
+  satusehat_errors       - kelompok log gagal (jumlah, pola pesan, contoh record, cause + saran)
+  satusehat_log_search   - cari baris log (RM / regno / nama / UUID resource / kata kunci pesan)
+  satusehat_status       - ringkasan jumlah terkirim / gagal / menunggu per resource
+  satusehat_worker_runs  - event worker cron (audit log) terbaru
+
+Konfigurasi (environment):
+  PACS_BRIDGE_URL  default http://10.4.0.10
+  PACS_BRIDGE_KEY  X-API-Key bridge (wajib; endpoint log memakai peran staf / API key)
+
+Tanpa dependency eksternal: hanya standard library Python 3.
+Uji cepat tanpa MCP:  python server.py --call satusehat_errors {"days":3,"limit":5}
+"""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BASE_URL = os.environ.get("PACS_BRIDGE_URL", "http://10.4.0.10").rstrip("/")
+API_KEY = os.environ.get("PACS_BRIDGE_KEY", "").strip()
+TIMEOUT = float(os.environ.get("PACS_BRIDGE_TIMEOUT", "90"))
+PROTOCOL_VERSION = "2024-11-05"
+
+
+def api_get(path, params):
+    if not API_KEY:
+        raise RuntimeError(
+            "PACS_BRIDGE_KEY belum diisi. Ambil dari dashboard -> Pengaturan -> API Bridge."
+        )
+    clean = {key: value for key, value in params.items() if value not in (None, "")}
+    url = BASE_URL + path
+    if clean:
+        url += "?" + urllib.parse.urlencode(clean)
+    request = urllib.request.Request(
+        url, headers={"X-API-Key": API_KEY, "Accept": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return json.loads(response.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace").strip().replace("\n", " ")[:240]
+        raise RuntimeError("HTTP {} {} {}".format(exc.code, path, body))
+    except urllib.error.URLError as exc:
+        raise RuntimeError("Tidak bisa menghubungi {}: {}".format(BASE_URL, exc.reason))
+
+
+def clip(value, size):
+    text = " ".join(str(value or "").split())
+    return text if len(text) <= size else text[:size] + "..."
+
+
+def record_label(sample):
+    parts = []
+    for key in ("rm", "regno", "nama", "detail"):
+        value = sample.get(key)
+        if value:
+            parts.append(str(value))
+    label = " / ".join(parts)
+    if sample.get("id") is not None:
+        label += " (#{})".format(sample.get("id"))
+    return label
+
+
+def num(value):
+    return "-" if value in (None, 0) else value
+
+
+def tool_errors(args):
+    data = api_get(
+        "/satusehat/log/errors",
+        {
+            "resource": args.get("resource"),
+            "days": args.get("days", 7),
+            "limit": args.get("limit", 12),
+        },
+    )
+    items = data.get("items") or []
+    if not items:
+        return "Tidak ada log gagal (resource={}, {} hari terakhir).".format(
+            data.get("resource"), data.get("days")
+        )
+    lines = [
+        "{} grup gagal | resource={} | {} hari | total {} baris gagal".format(
+            data.get("groups"), data.get("resource"), data.get("days"), data.get("failed")
+        )
+    ]
+    for index, item in enumerate(items, 1):
+        lines.append(
+            "{}. [{}] {}x / {} record | http={} | cause={} | terakhir={}".format(
+                index,
+                item.get("resource"),
+                item.get("count"),
+                item.get("records"),
+                num(item.get("http_status")),
+                item.get("cause"),
+                (item.get("last_seen") or "")[:16],
+            )
+        )
+        pattern = clip(item.get("pattern"), 170)
+        lines.append("   pola: " + (pattern or "(kosong)"))
+        if item.get("hint"):
+            lines.append("   saran: " + str(item.get("hint")))
+        samples = [record_label(sample) for sample in (item.get("samples") or [])[:3]]
+        samples = [text for text in samples if text]
+        if samples:
+            lines.append("   contoh-record: " + " ; ".join(samples))
+    lines.append(
+        'Lanjut: satusehat_log_search(q="<RM|regno|uuid>") untuk detail 1 record, '
+        "atau pacs:sync-* --dry-run di server sebelum kirim ulang."
+    )
+    return "\n".join(lines)
+
+
+def tool_log_search(args):
+    limit = int(args.get("limit", 25))
+    data = api_get(
+        "/satusehat/log",
+        {
+            "resource": args.get("resource"),
+            "status": args.get("status"),
+            "q": args.get("q"),
+            "limit": limit,
+        },
+    )
+    items = data.get("items") or []
+    summary = data.get("summary") or {}
+    if not items:
+        return "Tidak ada log cocok (resource={}, status={}, q={}).".format(
+            args.get("resource") or "semua",
+            args.get("status") or "semua",
+            args.get("q") or "-",
+        )
+    lines = [
+        "{} baris (berhasil {}, gagal {}) | resource={} | q={}".format(
+            len(items),
+            summary.get("success", 0),
+            summary.get("failed", 0),
+            args.get("resource") or "semua",
+            args.get("q") or "-",
+        )
+    ]
+    for item in items:
+        who = " / ".join(
+            str(value)
+            for value in (item.get("rm"), item.get("regno"), item.get("nama"), item.get("detail"))
+            if value
+        )
+        message = clip(item.get("message"), 180)
+        ref = (item.get("ref_id") or "")[:8]
+        lines.append(
+            "{} | {} | {} | {} | http={} | {} | {}{}".format(
+                (item.get("ts") or "")[:19],
+                item.get("resource"),
+                who or "-",
+                item.get("action") or "-",
+                num(item.get("http_status")),
+                item.get("status"),
+                message,
+                " | ref=" + ref if ref else "",
+            )
+        )
+    return "\n".join(lines)
+
+
+def tool_status(args):
+    data = api_get("/satusehat/summary", {})
+    auto = data.get("auto") or {}
+    lines = [
+        "ringkasan {} | auto={} | simrs={}".format(
+            data.get("generated_at"),
+            auto.get("enabled"),
+            auto.get("simrs_configured"),
+        )
+    ]
+    for row in data.get("resources") or []:
+        lines.append(
+            "{} [{}]: terkirim={} gagal={} menunggu={} total={}".format(
+                row.get("label"),
+                row.get("key"),
+                row.get("sent"),
+                row.get("failed"),
+                row.get("waiting"),
+                row.get("total"),
+            )
+        )
+    kfa = data.get("kfa") or {}
+    lines.append(
+        "KFA: mapped={} unmapped={} waiting_kfa={} master_total={}".format(
+            kfa.get("mapped"), kfa.get("unmapped"), kfa.get("waiting_kfa"), kfa.get("master_total")
+        )
+    )
+    return "\n".join(lines)
+
+
+def tool_worker_runs(args):
+    limit = int(args.get("limit", 10))
+    data = api_get("/satusehat/log", {"resource": "worker", "limit": limit})
+    items = data.get("items") or []
+    if not items:
+        return "Belum ada event worker SATUSEHAT di audit log."
+    lines = ["{} event worker terbaru".format(len(items))]
+    for item in items:
+        lines.append(
+            "{} | {} | {} | {}".format(
+                (item.get("ts") or "")[:19],
+                item.get("action") or "-",
+                item.get("status"),
+                clip(item.get("message"), 200),
+            )
+        )
+    return "\n".join(lines)
+
+
+TOOL_HANDLERS = {
+    "satusehat_errors": tool_errors,
+    "satusehat_log_search": tool_log_search,
+    "satusehat_status": tool_status,
+    "satusehat_worker_runs": tool_worker_runs,
+}
+
+TOOLS = [
+    {
+        "name": "satusehat_errors",
+        "description": (
+            "Kelompokkan log GAGAL kirim SATUSEHAT per pola pesan: jumlah, jumlah record, "
+            "HTTP status, contoh record (RM/regno), dugaan penyebab (cause) dan saran perbaikan. "
+            "Pakai ini PERTAMA saat mendiagnosis error (keluaran kecil, hemat token) sebelum "
+            "mencari record tertentu."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "resource": {
+                    "type": "string",
+                    "description": "Filter resource: e-resume, immunization, prognas-tb, medication, medication_statement, hiv-register, gizi, radiologi (kosong = semua).",
+                },
+                "days": {
+                    "type": "integer",
+                    "description": "Jumlah hari ke belakang (0 = semua log). Default 7.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maksimal grup yang dikembalikan (1-100). Default 12.",
+                },
+            },
+        },
+    },
+    {
+        "name": "satusehat_log_search",
+        "description": (
+            "Cari baris log pengiriman SATUSEHAT (log per record + event worker), satu baris per "
+            "kejadian. Cocokkan sebagian kata dari No. RM, regno/nota, nama pasien, detail "
+            "(nama obat/tindakan/diet), pesan error, atau UUID resource (ref=8 karakter pertama)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "q": {"type": "string", "description": "Kata kunci: No. RM, regno, nama pasien, nama obat, UUID resource, atau potongan pesan."},
+                "resource": {"type": "string", "description": "Filter resource (kosong = semua)."},
+                "status": {"type": "string", "description": "success atau failed (kosong = keduanya)."},
+                "limit": {"type": "integer", "description": "Jumlah baris (1-500). Default 25."},
+            },
+        },
+    },
+    {
+        "name": "satusehat_status",
+        "description": (
+            "Ringkasan jumlah resource SATUSEHAT yang sudah terkirim / gagal / menunggu per jenis "
+            "(Composition, Immunization, Medication*, ServiceRequest gizi, KFA, dll)."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "satusehat_worker_runs",
+        "description": "Event worker cron SATUSEHAT terbaru dari audit log (satusehat.send, *.auto_sync).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "description": "Jumlah event (1-50). Default 10."},
+            },
+        },
+    },
+]
+
+
+def handle_request(message):
+    method = message.get("method")
+    params = message.get("params") or {}
+    if method == "initialize":
+        version = params.get("protocolVersion") or PROTOCOL_VERSION
+        return {
+            "protocolVersion": version,
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "pacs-satusehat-log", "version": "1.0.0"},
+            "instructions": (
+                "Server log SATUSEHAT RIS. Mulai dari satusehat_errors untuk melihat pola error "
+                "(hemat token), lanjut satusehat_log_search untuk record tertentu."
+            ),
+        }
+    if method in ("notifications/initialized", "notifications/cancelled"):
+        return None
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": TOOLS}
+    if method == "tools/call":
+        name = params.get("name")
+        arguments = params.get("arguments") or {}
+        handler = TOOL_HANDLERS.get(name)
+        if handler is None:
+            return {
+                "content": [{"type": "text", "text": "Tool tidak dikenal: {}".format(name)}],
+                "isError": True,
+            }
+        try:
+            return {"content": [{"type": "text", "text": handler(arguments)}], "isError": False}
+        except Exception as exc:  # noqa: BLE001
+            return {"content": [{"type": "text", "text": "Gagal: {}".format(exc)}], "isError": True}
+    raise ValueError("method tidak didukung: {}".format(method))
+
+
+def write_message(payload):
+    sys.stdout.write(json.dumps(payload, ensure_ascii=True) + "\n")
+    sys.stdout.flush()
+
+
+def serve():
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except ValueError as exc:
+            write_message(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
+            )
+            continue
+        if "id" not in message:
+            try:
+                handle_request(message)
+            except Exception as exc:  # noqa: BLE001
+                print("notifikasi gagal: {}".format(exc), file=sys.stderr)
+            continue
+        try:
+            result = handle_request(message)
+            write_message({"jsonrpc": "2.0", "id": message["id"], "result": result})
+        except Exception as exc:  # noqa: BLE001
+            write_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": message["id"],
+                    "error": {"code": -32603, "message": str(exc)},
+                }
+            )
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if len(sys.argv) >= 3 and sys.argv[1] == "--call":
+        name = sys.argv[2]
+        arguments = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
+        print(TOOL_HANDLERS[name](arguments))
+        return
+    if len(sys.argv) >= 2 and sys.argv[1] == "--tools":
+        print(json.dumps(TOOLS, indent=2, ensure_ascii=True))
+        return
+    serve()
+
+
+if __name__ == "__main__":
+    main()

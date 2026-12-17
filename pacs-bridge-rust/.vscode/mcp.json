@@ -1,0 +1,21 @@
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "pacs_bridge_key",
+      "description": "X-API-Key bridge RIS (dashboard -> Pengaturan -> API Bridge)",
+      "password": true
+    }
+  ],
+  "servers": {
+    "pacs-satusehat-log": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["${workspaceFolder}/tools/mcp-satusehat-log/server.py"],
+      "env": {
+        "PACS_BRIDGE_URL": "http://10.4.0.10",
+        "PACS_BRIDGE_KEY": "${input:pacs_bridge_key}"
+      }
+    }
+  }
+}
