@@ -495,8 +495,11 @@ sync berikutnya memakai `PUT`.
   `<uuid>`/`<date>`/`<n>`/`<str>`), berisi `count`, `records`, `http_status`, `last_seen`,
   `cause`, `hint`, `pattern`, `example`, `samples` (3 record contoh). Urut jumlah terbanyak.
 - **Pencarian**: `GET /satusehat/log?q=` mencocokkan RM/regno/nama/detail/pesan/UUID (semua kata
-  harus cocok). Ketiga endpoint log/summary menerima **sesi staf atau `X-API-Key`**
-  (`require_staff`), bukan hanya sesi manager.
+  harus cocok). Ketiga endpoint log/summary **hanya sesi manager** (`require_admin`); menu
+  **Integrasi SatuSehat** di dashboard juga hanya tampil untuk manager (operator/perawat tidak
+  melihat tombolnya, URL langsung `/integrasi-satusehat` dialihkan ke dashboard, dan panel
+  Pengaturan tidak bisa dibuka). Endpoint integrasi lain (e-resume, immunization, prognas-tb,
+  hiv, gizi, radiologi, medication) memang sudah `require_admin` sejak awal.
 
 ## MCP server log SATUSEHAT (untuk AI, hemat token)
 
