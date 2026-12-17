@@ -19,6 +19,7 @@ pub mod patient_name;
 pub mod patient_resolver;
 pub mod practitioner_map;
 pub mod prognas;
+pub mod radiologi;
 pub mod respond;
 pub mod satusehat;
 pub mod settings;

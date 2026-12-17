@@ -12,6 +12,7 @@ pub mod instances;
 pub mod medication;
 pub mod modalities;
 pub mod prognas_tb;
+pub mod radiologi;
 pub mod settings;
 pub mod satusehat;
 pub mod studies;

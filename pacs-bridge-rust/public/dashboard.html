@@ -1083,6 +1083,7 @@
       <button type="button" class="int-tab" id="intTabImmunization" data-tab="immunization">Imunisasi</button>
       <button type="button" class="int-tab" id="intTabHiv" data-tab="hiv">HIV</button>
       <button type="button" class="int-tab" id="intTabGizi" data-tab="gizi">Instruksi Gizi</button>
+      <button type="button" class="int-tab" id="intTabRadiologi" data-tab="radiologi">Radiologi</button>
     </div>
   </section>
 
@@ -1183,6 +1184,38 @@
           <th>Diagnosa</th><th>DPJP</th><th>Encounter</th><th>ServiceRequest</th><th>Status</th><th>Aksi</th>
         </tr></thead>
         <tbody id="giziTbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ============ RADIOLOGI (ServiceRequest) ============ -->
+<div id="radiologitb" class="int-panel" style="display:none">
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>ServiceRequest Radiologi</h3>
+        <div class="muted">Buat <strong>ServiceRequest</strong> di SATUSEHAT dari transaksi radiologi SIMRS untuk study Orthanc yang belum punya order, agar ImagingStudy/DICOM Router bisa mengirim.</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">ServiceRequest Radiologi</span>
+    </div>
+    <div id="radAlert" class="muted" style="font-size:12px;margin:8px 0"></div>
+    <div class="row pt-tools">
+      <div><label for="radDays">Rentang hari</label><input id="radDays" type="number" min="1" max="30" value="7" style="width:100px"></div>
+      <div class="row" style="gap:6px">
+        <button class="ghost" id="btnRadFilter">Refresh</button>
+        <button class="primary" id="btnRadSync">Sync ServiceRequest</button>
+      </div>
+    </div>
+    <div id="radSummary" class="muted" style="font-size:12px;margin-bottom:6px"></div>
+    <div style="overflow:auto;max-height:52vh;border:1px solid var(--line);border-radius:8px">
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr>
+          <th>No</th><th>Tgl</th><th>RM</th><th>Nama</th><th>Accession</th><th>Deskripsi</th>
+          <th>Tindakan</th><th>LOINC</th><th>ServiceRequest</th><th>Status</th>
+        </tr></thead>
+        <tbody id="radTbody"></tbody>
       </table>
     </div>
   </div>
@@ -4332,6 +4365,79 @@ let pendingClearCallback = false;
     await giziLoad();
   }
 
+  /* ---------- radiologi service request ---------- */
+  let radItems = [];
+  function radAlert(message, kind) {
+    const el = $('radAlert');
+    if (!el) return;
+    el.textContent = message || '';
+    el.style.color = kind === 'err' ? 'var(--danger)' : '';
+  }
+  function radBadge(item) {
+    const status = item.satusehat_sync_status || 'pending';
+    const cls = status === 'synced' ? 'ok' : (status === 'error' ? 'err' : 'warn');
+    const title = item.satusehat_sync_message ? ' title="' + esc(item.satusehat_sync_message) + '"' : '';
+    return '<span class="pt-badge ' + cls + '"' + title + '>' + esc(status) + '</span>';
+  }
+  function radRender() {
+    const tbody = $('radTbody');
+    if (!tbody) return;
+    if (!radItems.length) {
+      tbody.innerHTML = '<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">Belum ada data ServiceRequest radiologi.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = radItems.map((item, index) =>
+      '<tr>' +
+      '<td>' + (index + 1) + '</td>' +
+      '<td>' + esc(item.study_date || '') + '</td>' +
+      '<td>' + esc(item.rm || '') + '</td>' +
+      '<td>' + esc(item.nama || '') + '</td>' +
+      '<td>' + esc(item.accession_number || '') + '</td>' +
+      '<td>' + esc(item.study_description || '') + '</td>' +
+      '<td>' + esc(item.tindakan || '-') + '</td>' +
+      '<td>' + esc(item.loinc_code || '-') + '</td>' +
+      '<td>' + esc(item.satusehat_service_request_id || '-') + '</td>' +
+      '<td>' + radBadge(item) + '</td>' +
+      '</tr>').join('');
+  }
+  async function radLoad() {
+    radAlert('');
+    $('radSummary').textContent = 'Memuat data...';
+    try {
+      const res = await api('radiologi/service-requests');
+      radItems = res.items || [];
+      const s = res.summary || {};
+      $('radSummary').textContent = 'Total ' + (s.total || 0) + ' | Terkirim ' + (s.synced || 0) +
+        ' | Menunggu transaksi ' + (s.waiting_exam || 0) + ' | Menunggu kode ' + (s.waiting_code || 0) +
+        ' | Gagal ' + (s.error || 0);
+      radRender();
+    } catch (err) {
+      $('radSummary').textContent = '';
+      radAlert('Gagal memuat data radiologi: ' + err.message, 'err');
+    }
+  }
+  async function radSync(btn) {
+    if (btn) btn.disabled = true;
+    radAlert('Membuat ServiceRequest radiologi...');
+    try {
+      const res = await api('radiologi/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ days: Number(($('radDays') || {}).value || 7), limit: 25 })
+      });
+      radAlert('Sync radiologi: total ' + (res.total || 0) + ', terkirim ' + (res.synced || 0) + ', gagal ' + (res.failed || 0) + '.', res.failed ? 'err' : '');
+      await radLoad();
+      loadIntSummary();
+    } catch (err) {
+      radAlert('Sync radiologi gagal: ' + err.message, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function openRadiologi() {
+    await radLoad();
+  }
+
   /* ---------- prognas tb (sitb) ---------- */
   function ptToday() {
     const d = new Date();
@@ -5412,7 +5518,7 @@ let pendingClearCallback = false;
       return;
     }
     document.title = 'Integrasi SatuSehat — RIS-HLS PATROL';
-    const validHash = ['#prognas', '#eresume', '#immunization', '#hiv', '#gizi'];
+    const validHash = ['#prognas', '#eresume', '#immunization', '#hiv', '#gizi', '#radiologi'];
     const tab = validHash.includes(location.hash) ? location.hash.slice(1) : 'dicom';
     setIntegrationTab(tab, false);
   }
@@ -5422,10 +5528,11 @@ let pendingClearCallback = false;
     if (tab === 'immunization') return '#immunization';
     if (tab === 'hiv') return '#hiv';
     if (tab === 'gizi') return '#gizi';
+    if (tab === 'radiologi') return '#radiologi';
     return '';
   }
   async function setIntegrationTab(tab, push) {
-    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi'];
+    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi'];
     integrationTab = validTab.includes(tab) ? tab : 'dicom';
     if ($('satusehat')) $('satusehat').style.display = integrationTab === 'dicom' ? '' : 'none';
     if ($('prognastb')) $('prognastb').style.display = integrationTab === 'prognas' ? '' : 'none';
@@ -5433,12 +5540,14 @@ let pendingClearCallback = false;
     if ($('immunization')) $('immunization').style.display = integrationTab === 'immunization' ? '' : 'none';
     if ($('hivtb')) $('hivtb').style.display = integrationTab === 'hiv' ? '' : 'none';
     if ($('gizitb')) $('gizitb').style.display = integrationTab === 'gizi' ? '' : 'none';
+    if ($('radiologitb')) $('radiologitb').style.display = integrationTab === 'radiologi' ? '' : 'none';
     if ($('intTabDicom')) $('intTabDicom').classList.toggle('active', integrationTab === 'dicom');
     if ($('intTabPrognas')) $('intTabPrognas').classList.toggle('active', integrationTab === 'prognas');
     if ($('intTabEresume')) $('intTabEresume').classList.toggle('active', integrationTab === 'eresume');
     if ($('intTabImmunization')) $('intTabImmunization').classList.toggle('active', integrationTab === 'immunization');
     if ($('intTabHiv')) $('intTabHiv').classList.toggle('active', integrationTab === 'hiv');
     if ($('intTabGizi')) $('intTabGizi').classList.toggle('active', integrationTab === 'gizi');
+    if ($('intTabRadiologi')) $('intTabRadiologi').classList.toggle('active', integrationTab === 'radiologi');
     loadIntSummary();
     if (push) {
       const url = basePath + 'integrasi-satusehat' + integrationTabHash(integrationTab);
@@ -5449,11 +5558,12 @@ let pendingClearCallback = false;
     else if (integrationTab === 'immunization') await openImmunization();
     else if (integrationTab === 'hiv') await openHivRegister();
     else if (integrationTab === 'gizi') await openGizi();
+    else if (integrationTab === 'radiologi') await openRadiologi();
     else await openSatuSehat();
   }
   async function openIntegrationPage(tab) {
     if (currentRole !== 'admin') return;
-    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi'];
+    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi'];
     const target = validTab.includes(tab) ? tab : 'dicom';
     if (!isIntegrationLocation()) {
       history.pushState({ integration: target }, '', basePath + 'integrasi-satusehat' + integrationTabHash(target));
@@ -5545,6 +5655,12 @@ let pendingClearCallback = false;
     history.pushState({ integration: 'gizi' }, '', basePath + 'integrasi-satusehat#gizi');
     setIntegrationTab('gizi', false);
   });
+  if ($('intTabRadiologi')) $('intTabRadiologi').addEventListener('click', () => {
+    history.pushState({ integration: 'radiologi' }, '', basePath + 'integrasi-satusehat#radiologi');
+    setIntegrationTab('radiologi', false);
+  });
+  if ($('btnRadFilter')) $('btnRadFilter').addEventListener('click', radLoad);
+  if ($('btnRadSync')) $('btnRadSync').addEventListener('click', (e) => radSync(e.currentTarget));
   if ($('btnHivFilter')) $('btnHivFilter').addEventListener('click', hivLoad);
   if ($('btnHivFetch')) $('btnHivFetch').addEventListener('click', (e) => hivFetchFromSimrs(e.currentTarget));
   if ($('btnHivSyncAll')) $('btnHivSyncAll').addEventListener('click', (e) => hivSyncAll(e.currentTarget));

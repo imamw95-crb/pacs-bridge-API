@@ -5,6 +5,7 @@ mod pull_santesrv1;
 mod retry_eresume;
 mod send_satusehat;
 mod sync_gizi;
+mod sync_radiologi;
 mod sync_hiv;
 mod sync_eresume;
 mod sync_immunization;

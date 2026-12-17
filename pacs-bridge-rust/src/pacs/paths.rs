@@ -51,6 +51,14 @@ pub fn gizi_orders_file() -> PathBuf {
     data_dir().join("gizi-orders.json")
 }
 
+pub fn radiologi_service_requests_file() -> PathBuf {
+    data_dir().join("radiologi-service-requests.json")
+}
+
+pub fn radiologi_loinc_map_file() -> PathBuf {
+    data_dir().join("radiologi-loinc-map.json")
+}
+
 pub fn eresume_file() -> PathBuf {
     data_dir().join("e-resume.json")
 }

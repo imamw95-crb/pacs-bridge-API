@@ -428,6 +428,35 @@ sync berikutnya memakai `PUT`.
 - **Cron**: `pacs:sync-gizi --quiet --limit 25` menit `:30` tiap jam (lock global worker).
   Manual: `pacs:sync-gizi --force --limit 25` / `--dry-run`.
 
+## ServiceRequest Radiologi (untuk ImagingStudy / DICOM Router)
+
+- **Masalah**: SIMRS belum mengirim order radiologi ke SATUSEHAT, jadi `ServiceRequest` untuk
+  accession study Orthanc tidak ada → `pacs:send-satusehat` melewati study
+  (`tanpa_servicerequest`) dan angka **ImagingStudy** tidak bertambah.
+- **Sumber SIMRS**: halaman `radiologi2/transaksi_radiologi` (`/penunjang#radiologi2/transaksi_radiologi`):
+  - `POST /radiologi2/listener_dt_reg_radiologi/` (registrasi radiologi: RM, No.Reg, Tgl Reg,
+    DPJP pengirim, id_pendaftaran, id_pasien)
+  - `POST /radiologi2/transaksiglobal_radiologi` (`id_pendaftaran`, `regno`) → opsi `nota` (`G...`)
+  - `POST /radiologi2/listener_dt_tra_tindakan/` (`cst_nota`) → `Tindakan`, `Tanggal periksa`,
+    dokter, radiografer, `id_tindakan`.
+- **Resource SATUSEHAT**: `ServiceRequest` mengikuti bentuk yang dikirim SIMRS:
+  - identifier `http://sys-ids.kemkes.go.id/servicerequest/{org_id}` value `{nota}-{id_tindakan}`
+  - identifier ACSN `http://sys-ids.kemkes.go.id/acsn/{org_id}` value **AccessionNumber DICOM**
+    (dipakai DICOM Router untuk mencocokkan study)
+  - `category` Imaging (`363679005`), `code` LOINC per nama tindakan (pemetaan tabel + override
+    `data/radiologi-loinc-map.json`), `encounter` & `subject` dari monitoring SIMRS, `requester`
+    Practitioner DPJP, `performer` Practitioner radiografer (fallback Organization),
+    `orderDetail` modality (dari Orthanc) + AE title (`PACS_RADIOLOGI_AE_TITLE`, default `MPHGPACS`).
+  - Idempotensi: cek `GET /ServiceRequest?identifier={accession}` sebelum POST.
+- **Data lokal**: `data/radiologi-service-requests.json` (`satusehat_sync_status`:
+  `synced`/`waiting_exam`/`waiting_code`/`error`).
+- **CLI**: `pacs:sync-radiologi --days 7 --limit 25` / `--dry-run`; jalankan sebelum
+  `pacs:send-satusehat`.
+- **API & UI**: `GET /radiologi/service-requests`, `POST /radiologi/sync`; tab **Radiologi**
+  di halaman Integrasi SatuSehat.
+- **Cron**: `pacs:sync-radiologi --quiet --days 7 --limit 25` menit `:35` tiap jam (lock global),
+  lalu `pacs:send-satusehat` tiap 15 menit mengirim study yang ServiceRequest-nya sudah ada.
+
 ## Perintah konsol
 
 ```powershell

@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     audit, auth, dashboard, eresume, expertise, fallback, gizi, health, hiv, immunization, instances,
-    medication, modalities, prognas_tb, satusehat, settings, studies, users, worklists,
+    medication, modalities, prognas_tb, radiologi, satusehat, settings, studies, users, worklists,
 };
 
 /// REST API bridge SIMRS <-> Orthanc.
@@ -160,6 +160,11 @@ pub fn routes(route: &mut Router) {
     route.post("/gizi/sync", gizi::sync_batch);
     route.get("/gizi/orders/{id}", gizi::detail);
     route.post("/gizi/orders/{id}/sync", gizi::sync);
+
+    route.get("/radiologi/service-requests", radiologi::list);
+    route
+        .post("/radiologi/sync", radiologi::sync)
+        .middleware(Timeout::none());
 
     route.get("/audit", audit::index);
 

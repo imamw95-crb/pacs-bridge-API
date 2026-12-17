@@ -491,6 +491,25 @@ impl SimrsGiziRow {
     }
 }
 
+/// Satu baris transaksi radiologi SIMRS (registrasi + nota + tindakan).
+#[derive(Debug, Clone, Default)]
+pub struct SimrsRadiologiRow {
+    pub nama: String,
+    pub rm: String,
+    pub regno: String,
+    pub tanggal_reg: String,
+    pub dokter_pengirim: String,
+    pub id_pendaftaran: String,
+    pub id_pasien: String,
+    pub nota: String,
+    pub tanggal_periksa: String,
+    pub tindakan: String,
+    pub radiografer: String,
+    pub id_tindakan: String,
+    pub id_mastersuin: String,
+    pub selesai: String,
+}
+
 /// Kandidat study Orthanc yang cocok dengan encounter SIMRS yang sudah terkirim.
 #[derive(Debug, Clone, Default)]
 pub struct Candidate {
@@ -1140,6 +1159,50 @@ pub(crate) async fn simrs_gizi_orders(
     }
     Err(last_error.unwrap_or_else(|| {
         BridgeError::new(502, "SIMRS_CONNECTION", "Gagal mengambil data Instruksi Gizi SIMRS.")
+    }))
+}
+
+/// Ambil transaksi radiologi SIMRS (halaman `radiologi2/transaksi_radiologi`) untuk
+/// pasangan (RM, tanggal) yang dibutuhkan saja.
+pub(crate) async fn simrs_radiologi_transactions(
+    config: &SatusehatConfig,
+    from: &str,
+    to: &str,
+    targets: &[(String, String)],
+) -> Result<Vec<SimrsRadiologiRow>, BridgeError> {
+    if !config.configured() {
+        return Err(BridgeError::new(
+            400,
+            "SIMRS_NOT_CONFIGURED",
+            "URL, username, dan password SIMRS monitoring belum diisi di Pengaturan.",
+        ));
+    }
+    if targets.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut last_error = None;
+    for attempt in 0..2 {
+        let mut client = SimrsClient::new(config);
+        let result = match client.login(&config.simrs_user, &config.simrs_password).await {
+            Ok(()) => client.fetch_radiologi_transactions(from, to, targets).await,
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(rows) => return Ok(rows),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt == 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                }
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| {
+        BridgeError::new(
+            502,
+            "SIMRS_CONNECTION",
+            "Gagal mengambil data radiologi SIMRS.",
+        )
     }))
 }
 
@@ -3141,6 +3204,272 @@ impl SimrsClient {
                 .unwrap_or_default();
             let raw_count = raw.len();
             rows.extend(raw.iter().filter_map(SimrsGiziRow::from_value));
+            start += raw_count;
+            echo += 1;
+            if raw_count == 0 || echo > 50 {
+                break;
+            }
+            if total > 0 && start as u64 >= total {
+                break;
+            }
+        }
+        Ok(rows)
+    }
+
+    async fn post_dt_json(
+        &mut self,
+        path: &str,
+        form: &BTreeMap<String, String>,
+        label: &str,
+    ) -> Result<Value, BridgeError> {
+        let cookie = self.cookie_header();
+        let response = client::post(self.url(path))
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .form(form)
+            .timeout(Duration::from_secs(SIMRS_TIMEOUT))
+            .await
+            .map_err(|error| {
+                BridgeError::new(
+                    502,
+                    "SIMRS_CONNECTION",
+                    format!("Koneksi ke SIMRS gagal: {error}"),
+                )
+            })?;
+        absorb_cookies(&mut self.cookies, response.headers());
+        let status = response.status().as_u16();
+        let body = response.text().to_string();
+        let json_body = body
+            .find('{')
+            .map(|index| &body[index..])
+            .unwrap_or(body.as_str());
+        serde_json::from_str(json_body.trim()).map_err(|_| {
+            BridgeError::new(
+                502,
+                "SIMRS_LOGIN_FAILED",
+                format!(
+                    "Respons {label} SIMRS bukan JSON (HTTP {status}) - periksa login/username/password SIMRS."
+                ),
+            )
+        })
+    }
+
+    async fn post_radiologi_form(
+        &mut self,
+        path: &str,
+        fields: &[(&str, &str)],
+    ) -> Result<String, BridgeError> {
+        let mut form: BTreeMap<String, String> = BTreeMap::new();
+        for (key, value) in fields {
+            form.insert((*key).to_owned(), (*value).to_owned());
+        }
+        let cookie = self.cookie_header();
+        let response = client::post(self.url(path))
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .form(&form)
+            .timeout(Duration::from_secs(SIMRS_TIMEOUT))
+            .await
+            .map_err(|error| {
+                BridgeError::new(
+                    502,
+                    "SIMRS_CONNECTION",
+                    format!("Koneksi ke SIMRS gagal: {error}"),
+                )
+            })?;
+        absorb_cookies(&mut self.cookies, response.headers());
+        if !response.successful() {
+            return Err(BridgeError::new(
+                502,
+                "SIMRS_CONNECTION",
+                format!("Respons radiologi SIMRS gagal (HTTP {}).", response.status().as_u16()),
+            ));
+        }
+        Ok(response.text().to_string())
+    }
+
+    async fn fetch_radiologi_transactions(
+        &mut self,
+        from: &str,
+        to: &str,
+        targets: &[(String, String)],
+    ) -> Result<Vec<SimrsRadiologiRow>, BridgeError> {
+        let wanted: HashSet<(String, String)> = targets
+            .iter()
+            .map(|(rm, ymd)| (rm.trim().to_uppercase(), ymd.trim().to_owned()))
+            .collect();
+        let mut form: BTreeMap<String, String> = BTreeMap::new();
+        form.insert("sEcho".to_owned(), "1".to_owned());
+        form.insert("iDisplayStart".to_owned(), "0".to_owned());
+        form.insert("iDisplayLength".to_owned(), "500".to_owned());
+        form.insert("iColumns".to_owned(), "19".to_owned());
+        form.insert("sColumns".to_owned(), String::new());
+        form.insert("sSearch".to_owned(), String::new());
+        form.insert("bRegex".to_owned(), "false".to_owned());
+        form.insert("iSortingCols".to_owned(), "0".to_owned());
+        for index in 0..19 {
+            form.insert(format!("mDataProp_{index}"), index.to_string());
+            form.insert(format!("sSearch_{index}"), String::new());
+            form.insert(format!("bRegex_{index}"), "false".to_owned());
+            form.insert(format!("bSearchable_{index}"), "true".to_owned());
+            form.insert(format!("bSortable_{index}"), "true".to_owned());
+        }
+        form.insert("cst_tglawal".to_owned(), from.to_owned());
+        form.insert("cst_tglakhir".to_owned(), to.to_owned());
+        form.insert("cst_selesai".to_owned(), String::new());
+        form.insert("cst_rm".to_owned(), String::new());
+        form.insert("cst_regno".to_owned(), String::new());
+
+        let mut rows = Vec::new();
+        let mut start = 0usize;
+        let mut echo = 1u32;
+        loop {
+            form.insert("sEcho".to_owned(), echo.to_string());
+            form.insert("iDisplayStart".to_owned(), start.to_string());
+            let value = self
+                .post_dt_json("/radiologi2/listener_dt_reg_radiologi/", &form, "radiologi")
+                .await?;
+            let total = value
+                .get("iTotalDisplayRecords")
+                .and_then(Value::as_u64)
+                .or_else(|| value.get("iTotalRecords").and_then(Value::as_u64))
+                .unwrap_or(0);
+            let raw = value
+                .get("aaData")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let raw_count = raw.len();
+            for row in &raw {
+                let Some(cells) = row.as_array() else {
+                    continue;
+                };
+                let cell = |index: usize| -> String {
+                    cells
+                        .get(index)
+                        .map(value_text)
+                        .unwrap_or_default()
+                        .trim()
+                        .to_owned()
+                };
+                let rm = cell(4);
+                let tgl_reg = cell(6);
+                let Some(ymd) = simrs_date_to_ymd(&tgl_reg) else {
+                    continue;
+                };
+                if !wanted.is_empty()
+                    && !wanted.iter().any(|(wanted_rm, wanted_ymd)| {
+                        *wanted_rm == rm.to_uppercase()
+                            && crate::pacs::radiologi::ymd_within_days(wanted_ymd, &ymd, 2)
+                    })
+                {
+                    continue;
+                }
+                let regno = cell(5);
+                let id_pendaftaran = cell(14);
+                let nama = cell(1);
+                let dokter_pengirim = cell(3);
+                let tanggal_reg = format!(
+                    "{}-{}-{}",
+                    &ymd[0..4],
+                    &ymd[4..6],
+                    &ymd[6..8]
+                );
+                let id_pasien = cell(18);
+                let selesai = cell(16);
+                if id_pendaftaran.is_empty() {
+                    continue;
+                }
+                let html = self
+                    .post_radiologi_form(
+                        "/radiologi2/transaksiglobal_radiologi",
+                        &[("id_pendaftaran", &id_pendaftaran), ("regno", &regno)],
+                    )
+                    .await?;
+                let mut notas: Vec<String> = Vec::new();
+                let mut rest = html.as_str();
+                while let Some(pos) = rest.find("<option") {
+                    let after = &rest[pos..];
+                    let Some(rel_end) = after.find('>') else {
+                        break;
+                    };
+                    let tag = &after[..rel_end];
+                    if let Some(value_pos) = tag.find("value=\"") {
+                        let value_start = value_pos + 7;
+                        if let Some(value_end) = tag[value_start..].find('"') {
+                            let nota = tag[value_start..value_start + value_end].trim().to_owned();
+                            if !nota.is_empty() && !notas.contains(&nota) {
+                                notas.push(nota);
+                            }
+                        }
+                    }
+                    rest = &after[rel_end + 1..];
+                }
+                for nota in notas {
+                    let mut tform: BTreeMap<String, String> = BTreeMap::new();
+                    tform.insert("sEcho".to_owned(), "1".to_owned());
+                    tform.insert("iDisplayStart".to_owned(), "0".to_owned());
+                    tform.insert("iDisplayLength".to_owned(), "100".to_owned());
+                    tform.insert("iColumns".to_owned(), "17".to_owned());
+                    tform.insert("sColumns".to_owned(), String::new());
+                    tform.insert("sSearch".to_owned(), String::new());
+                    tform.insert("bRegex".to_owned(), "false".to_owned());
+                    tform.insert("iSortingCols".to_owned(), "0".to_owned());
+                    for index in 0..17 {
+                        tform.insert(format!("mDataProp_{index}"), index.to_string());
+                        tform.insert(format!("sSearch_{index}"), String::new());
+                        tform.insert(format!("bRegex_{index}"), "false".to_owned());
+                        tform.insert(format!("bSearchable_{index}"), "true".to_owned());
+                        tform.insert(format!("bSortable_{index}"), "true".to_owned());
+                    }
+                    tform.insert("cst_nota".to_owned(), nota.clone());
+                    let tindakan_value = self
+                        .post_dt_json("/radiologi2/listener_dt_tra_tindakan/", &tform, "tindakan radiologi")
+                        .await?;
+                    let tindakan_raw = tindakan_value
+                        .get("aaData")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    for trow in &tindakan_raw {
+                        let Some(cells) = trow.as_array() else {
+                            continue;
+                        };
+                        let cell = |index: usize| -> String {
+                            cells
+                                .get(index)
+                                .map(value_text)
+                                .unwrap_or_default()
+                                .trim()
+                                .to_owned()
+                        };
+                        let tindakan = cell(5);
+                        if tindakan.is_empty() {
+                            continue;
+                        }
+                        rows.push(SimrsRadiologiRow {
+                            nama: nama.clone(),
+                            rm: rm.clone(),
+                            regno: regno.clone(),
+                            tanggal_reg: tanggal_reg.clone(),
+                            dokter_pengirim: dokter_pengirim.clone(),
+                            id_pendaftaran: id_pendaftaran.clone(),
+                            id_pasien: id_pasien.clone(),
+                            nota: nota.clone(),
+                            tanggal_periksa: cell(4),
+                            tindakan,
+                            radiografer: cell(12),
+                            id_tindakan: cell(14),
+                            id_mastersuin: cell(15),
+                            selesai: if cell(16).is_empty() {
+                                selesai.clone()
+                            } else {
+                                cell(16)
+                            },
+                        });
+                    }
+                }
+            }
             start += raw_count;
             echo += 1;
             if raw_count == 0 || echo > 50 {
