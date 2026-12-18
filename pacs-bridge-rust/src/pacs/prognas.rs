@@ -334,6 +334,77 @@ impl PrognasService {
         }
     }
 
+    /// Tautkan `Encounter.episodeOfCare` untuk record yang sudah punya EpisodeOfCare.
+    pub async fn link_synced_encounters(
+        &self,
+        limit: usize,
+        user: &str,
+    ) -> Result<Value, BridgeError> {
+        let _ = user;
+        let config = SatusehatConfig::load();
+        let token = satusehat_token(&config).await?.to_owned();
+        let store = self.load();
+        let mut ids: Vec<u64> = store
+            .records
+            .iter()
+            .filter(|rec| {
+                !rec.satusehat_episode_of_care_id.trim().is_empty()
+                    && !rec.satusehat_encounter_id.trim().is_empty()
+            })
+            .map(|rec| rec.id)
+            .collect();
+        if limit > 0 && ids.len() > limit {
+            ids.truncate(limit);
+        }
+        let mut linked = 0usize;
+        let mut skipped = 0usize;
+        let mut failed = 0usize;
+        let mut results = Vec::new();
+        for id in ids {
+            let Some(record) = self.get(id) else {
+                continue;
+            };
+            match link_encounter_episode(
+                &token,
+                record.satusehat_encounter_id.trim(),
+                record.satusehat_episode_of_care_id.trim(),
+            )
+            .await
+            {
+                Ok(true) => {
+                    linked += 1;
+                    results.push(json!({
+                        "id": id,
+                        "rm": record.rm,
+                        "action": "linked",
+                        "encounter_id": record.satusehat_encounter_id,
+                    }));
+                }
+                Ok(false) => {
+                    skipped += 1;
+                }
+                Err((code, message)) => {
+                    failed += 1;
+                    results.push(json!({
+                        "id": id,
+                        "rm": record.rm,
+                        "action": "failed",
+                        "http_status": code,
+                        "message": message,
+                    }));
+                }
+            }
+        }
+        Ok(json!({
+            "success": failed == 0,
+            "total": linked + skipped + failed,
+            "linked": linked,
+            "skipped": skipped,
+            "failed": failed,
+            "results": results,
+        }))
+    }
+
     /// Coba ulang record error yang sebelumnya gagal karena Encounter belum tersedia.
     pub async fn retry_encounter_errors(
         &self,
@@ -900,16 +971,88 @@ async fn sync_record(
     } else {
         "PUT"
     };
+    let mut message = if action_label == "POST" {
+        "EpisodeOfCare berhasil dibuat di SATUSEHAT.".to_owned()
+    } else {
+        "EpisodeOfCare berhasil diperbarui di SATUSEHAT.".to_owned()
+    };
+    if let Err((code, error)) = link_encounter_episode(&token, &encounter_id, &new_id).await {
+        message.push_str(&format!(
+            " Tautan Encounter.episodeOfCare gagal ({code}): {error}"
+        ));
+    }
     Ok(SyncHit {
         id: new_id,
         action: action_label.to_owned(),
         http_status: status,
-        message: if action_label == "POST" {
-            "EpisodeOfCare berhasil dibuat di SATUSEHAT.".to_owned()
-        } else {
-            "EpisodeOfCare berhasil diperbarui di SATUSEHAT.".to_owned()
-        },
+        message,
     })
+}
+
+/// Tandai `Encounter.episodeOfCare` pada Encounter agar kunjungan terhubung ke EpisodeOfCare
+/// (alur resmi SATUSEHAT TB). Melewati Encounter yang sudah tertaut.
+async fn link_encounter_episode(
+    token: &str,
+    encounter_id: &str,
+    episode_of_care_id: &str,
+) -> Result<bool, (u16, String)> {
+    let url = format!(
+        "{SATUSEHAT_BASE}/fhir-r4/v1/Encounter/{}",
+        encode(encounter_id.trim())
+    );
+    let headers = vec![
+        ("Authorization".to_owned(), format!("Bearer {token}")),
+        ("Accept".to_owned(), "application/json".to_owned()),
+    ];
+    let response = crate::pacs::ss_http::request("GET", &url, &headers, None, 30)
+        .await
+        .map_err(|error| (0u16, format!("Koneksi ke API SATUSEHAT gagal: {error}")))?;
+    if !(200..300).contains(&response.status) {
+        return Err((response.status, "Encounter tidak bisa dibaca dari SATUSEHAT.".to_owned()));
+    }
+    let mut encounter: Value = serde_json::from_str(&response.body)
+        .map_err(|error| (0u16, format!("Respons Encounter tidak valid: {error}")))?;
+    let reference = format!("EpisodeOfCare/{}", episode_of_care_id.trim());
+    let already = encounter
+        .get("episodeOfCare")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items.iter().any(|item| {
+                item.get("reference")
+                    .and_then(Value::as_str)
+                    .map(|value| value.trim() == reference)
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false);
+    if already {
+        return Ok(false);
+    }
+    if let Some(object) = encounter.as_object_mut() {
+        object.remove("meta");
+        object.insert(
+            "episodeOfCare".to_owned(),
+            json!([{ "reference": reference }]),
+        );
+    }
+    let body = serde_json::to_string(&encounter)
+        .map_err(|error| (0u16, format!("Gagal encode payload Encounter: {error}")))?;
+    let headers = vec![
+        ("Authorization".to_owned(), format!("Bearer {token}")),
+        ("Accept".to_owned(), "application/json".to_owned()),
+        ("Content-Type".to_owned(), "application/json".to_owned()),
+    ];
+    let response = crate::pacs::ss_http::request("PUT", &url, &headers, Some(&body), 30)
+        .await
+        .map_err(|error| (0u16, format!("Koneksi ke API SATUSEHAT gagal: {error}")))?;
+    if !(200..300).contains(&response.status) {
+        let decoded: Value = serde_json::from_str(&response.body).unwrap_or(Value::Null);
+        return Err((
+            response.status,
+            extract_fhir_error(&decoded, &response.body, response.status),
+        ));
+    }
+    Ok(true)
 }
 
 fn build_episode_payload(

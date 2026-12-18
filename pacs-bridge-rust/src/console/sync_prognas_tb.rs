@@ -23,9 +23,36 @@ pub async fn sync_prognas_tb(
     /// Retry record error yang gagal karena Encounter belum tersedia.
     #[arg(long)]
     retry_errors: bool,
+    /// Tautkan `Encounter.episodeOfCare` untuk record yang sudah punya EpisodeOfCare.
+    #[arg(long)]
+    link_encounters: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let quiet = console.is_quiet();
+    if link_encounters {
+        let result = match PrognasService::new()
+            .link_synced_encounters(limit, "console")
+            .await
+        {
+            Ok(value) => value,
+            Err(error) => {
+                console.error(format!("link-encounters prognas gagal: {}", error.message));
+                return Ok(1);
+            }
+        };
+        let num = |key: &str| result.get(key).and_then(Value::as_u64).unwrap_or(0);
+        if !quiet || num("linked") > 0 || num("failed") > 0 {
+            let (year, month, day, hour, minute, second) = audit::local_parts();
+            console.line(format!(
+                "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] tautkan Encounter.episodeOfCare: total={} linked={} dilewati={} gagal={}",
+                num("total"),
+                num("linked"),
+                num("skipped"),
+                num("failed")
+            ));
+        }
+        return Ok(u8::from(num("failed") > 0));
+    }
     if retry_errors {
         let result = match PrognasService::new()
             .retry_encounter_errors(limit, "console")

@@ -163,6 +163,8 @@ Modul register pasien TB + integrasi **EpisodeOfCare** SATUSEHAT di halaman
   - `diagnosis[0].condition.reference` = `Condition/{id}`
   - `patient.reference` = `Patient/{IHS ID}`
   - `period.start` = tanggal registrasi (`YYYY-MM-DDT00:00:00+07:00`), `period.end` = tanggal selesai bila `finished`/`cancelled`
+  - setelah EpisodeOfCare tersimpan, `PUT Encounter` menambahkan
+    `Encounter.episodeOfCare = EpisodeOfCare/{id}` (alur resmi SATUSEHAT TB)
 - Field tersimpan: `satusehat_episode_of_care_id`, `satusehat_sync_status`
   (`pending|syncing|synced|error`), `satusehat_sync_message`, `satusehat_synced_at`, plus `logs` per
   registrasi.
@@ -172,6 +174,8 @@ Modul register pasien TB + integrasi **EpisodeOfCare** SATUSEHAT di halaman
   (02:00) — menarik Register Pasien TB dari halaman SIMRS `rm_report/register_pasientb` untuk 7 hari
   terakhir, membuat record baru di `data/prognas-tb.json`, lalu mengirim/memperbarui `EpisodeOfCare`.
   Jalankan manual: `pacs:sync-prognas-tb --dry-run` / `--days 7` / `--limit 10` / `--force`.
+  Tautkan ulang Encounter yang sudah punya EpisodeOfCare:
+  `pacs:sync-prognas-tb --link-encounters --limit 0`.
 
 Endpoint (sesi login manager):
 
