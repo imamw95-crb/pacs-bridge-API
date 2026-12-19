@@ -665,6 +665,8 @@ impl MedicationService {
                 rec.source != "rm_digital"
                     && recent_set.contains(&rec.resume_record_id)
                     && rec.satusehat_sync_status != "waiting_kfa"
+                    && !(rec.satusehat_sync_status == "error"
+                        && crate::pacs::retry::is_permanent_error(&rec.satusehat_sync_message))
                     && (rec.satusehat_sync_status != "synced"
                         || rec.satusehat_medication_request_id.trim().is_empty())
             })

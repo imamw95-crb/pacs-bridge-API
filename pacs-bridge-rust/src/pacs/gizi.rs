@@ -256,7 +256,9 @@ impl GiziService {
                     if matches!(
                         existing.satusehat_sync_status.as_str(),
                         "synced" | "skipped"
-                    ) {
+                    ) || (existing.satusehat_sync_status == "error"
+                        && crate::pacs::retry::is_permanent_error(&existing.satusehat_sync_message))
+                    {
                         existing.satusehat_sync_status = "pending".to_owned();
                         existing.satusehat_sync_message = "Order/instruksi diet SIMRS berubah.".to_owned();
                     }
@@ -530,6 +532,8 @@ impl GiziService {
                         rec.satusehat_sync_status.as_str(),
                         "synced" | "skipped"
                     )
+                    && !(rec.satusehat_sync_status == "error"
+                        && crate::pacs::retry::is_permanent_error(&rec.satusehat_sync_message))
             })
             .map(|rec| {
                 (

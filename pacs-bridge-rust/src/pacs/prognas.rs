@@ -635,10 +635,17 @@ impl PrognasService {
         }
 
         let store = self.load();
-        let mut by_sitb: std::collections::BTreeMap<String, (u64, String)> =
+        let mut by_sitb: std::collections::BTreeMap<String, (u64, String, String)> =
             std::collections::BTreeMap::new();
         for rec in &store.records {
-            by_sitb.insert(rec.no_sitb.trim().to_lowercase(), (rec.id, rec.satusehat_sync_status.clone()));
+            by_sitb.insert(
+                rec.no_sitb.trim().to_lowercase(),
+                (
+                    rec.id,
+                    rec.satusehat_sync_status.clone(),
+                    rec.satusehat_sync_message.clone(),
+                ),
+            );
         }
 
         let mut would_import = 0usize;
@@ -653,9 +660,14 @@ impl PrognasService {
             if key.is_empty() {
                 continue;
             }
-            if let Some((id, status)) = by_sitb.get(&key) {
+            if let Some((id, status, message)) = by_sitb.get(&key) {
                 if status.eq_ignore_ascii_case("synced") {
                     existing_synced += 1;
+                    continue;
+                }
+                if status.eq_ignore_ascii_case("error")
+                    && crate::pacs::retry::is_permanent_error(message)
+                {
                     continue;
                 }
                 if seen.insert(*id) {
@@ -713,7 +725,14 @@ impl PrognasService {
             match self.add(&data, "cron") {
                 Ok(rec) => {
                     imported += 1;
-                    by_sitb.insert(key, (rec.id, rec.satusehat_sync_status.clone()));
+                    by_sitb.insert(
+                        key,
+                        (
+                            rec.id,
+                            rec.satusehat_sync_status.clone(),
+                            rec.satusehat_sync_message.clone(),
+                        ),
+                    );
                     if seen.insert(rec.id) {
                         targets.push(rec.id);
                     }

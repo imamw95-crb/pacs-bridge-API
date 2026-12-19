@@ -424,6 +424,8 @@ impl HivService {
                 rec.tanggal_reg.as_str() >= from_ymd.as_str()
                     && rec.tanggal_reg.as_str() <= to_ymd.as_str()
                     && rec.satusehat_sync_status != "synced"
+                    && !(rec.satusehat_sync_status == "error"
+                        && crate::pacs::retry::is_permanent_error(&rec.satusehat_sync_message))
             })
             .map(|rec| {
                 (

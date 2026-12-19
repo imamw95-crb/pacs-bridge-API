@@ -1322,6 +1322,8 @@ impl ResumeService {
             .filter(|rec| {
                 rec.tanggal.as_str() >= from_ymd.as_str()
                     && rec.tanggal.as_str() <= to_ymd.as_str()
+                    && !(rec.satusehat_sync_status == "error"
+                        && crate::pacs::retry::is_permanent_error(&rec.satusehat_sync_message))
                     && (rec.satusehat_sync_status != "synced"
                         || rec.satusehat_composition_id.trim().is_empty()
                         || rec.satusehat_synced_at.as_str() < rec.updated_at.as_str())

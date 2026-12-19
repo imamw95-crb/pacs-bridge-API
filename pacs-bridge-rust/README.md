@@ -486,6 +486,11 @@ sync berikutnya memakai `PUT`.
 
 ## Log Kirim SatuSehat (dashboard)
 
+- **Retry otomatis**: worker cron (`auto_sync`) melewati record `error` dengan galat permanen
+  (NIK tidak valid, nama tidak sesuai Dukcapil, demografi belum lengkap, Practitioner/dokter
+  tidak ditemukan, diagnosa ICD-10 kosong, duplikat, KFA belum dipetakan — lihat
+  `src/pacs/retry.rs`) supaya kuota tidak habis & log tidak menumpuk. Record tetap `error`
+  sampai data SIMRS diperbaiki lalu di-Sync manual/otomatis saat data berubah.
 - **API**: `GET /satusehat/log?resource=&status=&limit=` (manager) — menggabungkan log per record
   dari store JSON (`e-resume.json`, `immunization.json`, `prognas-tb.json`, `medication.json`
   termasuk MedicationStatement RM Digital, `hiv-register.json`, `gizi-orders.json`,

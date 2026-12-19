@@ -21,6 +21,7 @@ pub mod practitioner_map;
 pub mod prognas;
 pub mod radiologi;
 pub mod respond;
+pub mod retry;
 pub mod satusehat;
 pub mod settings;
 pub mod ss_http;
