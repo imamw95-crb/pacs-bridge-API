@@ -12,15 +12,17 @@ PATH=/usr/local/bin:/usr/bin:/bin
 
 # DICOM Router: tiap 15 menit
 */15 * * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:send-satusehat --quiet >> /var/log/pacs-satusehat.log 2>&1
-# Resource SATUSEHAT: E-Resume, Prognas TB, Immunization, Medication/MedicationStatement, HIV.
+# Resource SATUSEHAT lain (E-Resume, Prognas TB, Immunization, Medication/MedicationStatement,
+# HIV, Gizi) DINONAKTIFKAN — hanya ImagingStudy (DICOM Router) dan ServiceRequest radiologi
+# (prasyarat ImagingStudy) yang aktif. Uncomment untuk mengaktifkan kembali.
 # Semua worker memakai SATU lock global agar berjalan berurutan (tidak paralel) dan
 # menunggu antrean sebelumnya selesai; rate limit + retry 429 diatur di ss_http.rs.
-5 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-e-resume --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
-10 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
-15 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-immunization --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
-20 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-medication --quiet --days 30 --limit 100 >> /var/log/pacs-satusehat.log 2>&1
-25 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-hiv --quiet --days 30 --limit 50 >> /var/log/pacs-satusehat.log 2>&1
-# Instruksi Gizi (order diet aktif): tiap jam menit :30
-30 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-gizi --quiet --limit 25 >> /var/log/pacs-satusehat.log 2>&1
+# 5 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-e-resume --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
+# 10 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
+# 15 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-immunization --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1
+# 20 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-medication --quiet --days 30 --limit 100 >> /var/log/pacs-satusehat.log 2>&1
+# 25 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-hiv --quiet --days 30 --limit 50 >> /var/log/pacs-satusehat.log 2>&1
+# Instruksi Gizi (order diet aktif): tiap jam menit :30 (nonaktif)
+# 30 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-gizi --quiet --limit 25 >> /var/log/pacs-satusehat.log 2>&1
 # ServiceRequest radiologi (dari transaksi radiologi SIMRS) sebelum kirim DICOM Router: tiap jam menit :35
 35 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-radiologi --quiet --days 7 --limit 25 >> /var/log/pacs-satusehat.log 2>&1

@@ -9,4 +9,5 @@
 SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/bin:/bin
 
-0 2 * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet >> /var/log/pacs-prognas.log 2>&1
+# Dinonaktifkan: hanya ImagingStudy (DICOM Router) dan ServiceRequest radiologi yang aktif.
+# 0 2 * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet >> /var/log/pacs-prognas.log 2>&1

@@ -159,14 +159,18 @@ Dari `deploy/cron-pacs-satusehat-rust` dan `deploy/cron-pacs-prognas-rust`:
 | Jadwal | Perintah | Lock |
 |---|---|---|
 | `*/15 * * * *` | `pacs:send-satusehat --quiet` | `data/satusehat-send.lock` (internal) |
-| `5 * * * *` | `pacs:sync-e-resume --quiet --days 7 --limit 25` | `flock /tmp/pacs-satusehat-worker.lock` |
-| `10 * * * *` | `pacs:sync-prognas-tb --quiet --days 7 --limit 25` | `flock` global |
-| `15 * * * *` | `pacs:sync-immunization --quiet --days 7 --limit 25` | `flock` global |
-| `20 * * * *` | `pacs:sync-medication --quiet --days 30 --limit 100` | `flock` global |
-| `25 * * * *` | `pacs:sync-hiv --quiet --days 30 --limit 50` | `flock` global |
-| `30 * * * *` | `pacs:sync-gizi --quiet --limit 25` | `flock` global |
 | `35 * * * *` | `pacs:sync-radiologi --quiet --days 7 --limit 25` | `flock` global |
-| `0 2 * * *` | `pacs:sync-prognas-tb --quiet` | tanpa flock global |
+| ~~`5 * * * *`~~ | ~~`pacs:sync-e-resume --quiet --days 7 --limit 25`~~ (nonaktif) | `flock /tmp/pacs-satusehat-worker.lock` |
+| ~~`10 * * * *`~~ | ~~`pacs:sync-prognas-tb --quiet --days 7 --limit 25`~~ (nonaktif) | `flock` global |
+| ~~`15 * * * *`~~ | ~~`pacs:sync-immunization --quiet --days 7 --limit 25`~~ (nonaktif) | `flock` global |
+| ~~`20 * * * *`~~ | ~~`pacs:sync-medication --quiet --days 30 --limit 100`~~ (nonaktif) | `flock` global |
+| ~~`25 * * * *`~~ | ~~`pacs:sync-hiv --quiet --days 30 --limit 50`~~ (nonaktif) | `flock` global |
+| ~~`30 * * * *`~~ | ~~`pacs:sync-gizi --quiet --limit 25`~~ (nonaktif) | `flock` global |
+| ~~`0 2 * * *`~~ | ~~`pacs:sync-prognas-tb --quiet`~~ (nonaktif) | tanpa flock global |
+
+> Hanya **ImagingStudy (DICOM Router)** dan **ServiceRequest radiologi** yang aktif otomatis;
+> worker resource lain dinonaktifkan di `deploy/cron-pacs-satusehat-rust` dan
+> `deploy/cron-pacs-prognas-rust`, tetapi masih bisa dijalankan manual/CLI (`--force`).
 
 - Semua worker resource berbagi **satu flock global** (`-w 1800`) sehingga berjalan berurutan;
   `pacs:send-satusehat` memakai lock sendiri dan boleh berjalan bersamaan.

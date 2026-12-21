@@ -418,10 +418,12 @@ sync berikutnya memakai `PUT`.
   nama obat SIMRS/E-Resume/RM Digital dengan master lokal tanpa panggil API per obat.
   Bisa juga via console `pacs:kfa-download`. Resolve KFA otomatis memakai master lokal
   lebih dulu bila tersedia, lalu fallback ke API KFA.
-- **Otomatis**: cron `/etc/cron.d/pacs-satusehat` menjalankan DICOM tiap 15 menit serta
-  `pacs:sync-e-resume`, `pacs:sync-prognas-tb`, `pacs:sync-immunization`,
-  `pacs:sync-medication`, `pacs:sync-hiv`, dan `pacs:sync-gizi` tiap jam (limit 25 per
-  eksekusi, hanya bila `satusehat_enabled=true`). Semua worker resource memakai **satu
+- **Otomatis**: cron `/etc/cron.d/pacs-satusehat` saat ini hanya menjalankan
+  `pacs:send-satusehat` (DICOM Router/ImagingStudy) tiap 15 menit dan `pacs:sync-radiologi`
+  (ServiceRequest, prasyarat ImagingStudy) tiap jam menit `:35`. Worker resource lain
+  (`pacs:sync-e-resume`, `pacs:sync-prognas-tb`, `pacs:sync-immunization`,
+  `pacs:sync-medication`, `pacs:sync-hiv`, `pacs:sync-gizi`) **dinonaktifkan** di cron;
+  aktifkan kembali dengan meng-uncomment barisnya. Semua worker resource memakai **satu
   flock global** (`/tmp/pacs-satusehat-worker.lock`) sehingga berjalan berurutan, bukan
   paralel.
 - **Rate limit/429**: request ke `api-satusehat.kemkes.go.id` di-throttle otomatis minimal
