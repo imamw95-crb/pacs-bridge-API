@@ -254,6 +254,36 @@ pub struct ResumeService {
     path: PathBuf,
 }
 
+/// Pilih record yang perlu disinkronkan dalam rentang tanggal, dengan record `pending` didahulukan.
+/// Record `error` non-permanen (mis. Encounter SATUSEHAT belum tersedia) akan dicoba ulang tiap jam,
+/// jadi tanpa urutan ini record tersebut selalu menghabiskan jatah `limit` dan menahan record baru.
+fn auto_sync_target_ids(
+    records: &[ResumeRecord],
+    from_ymd: &str,
+    to_ymd: &str,
+    limit: usize,
+) -> Vec<u64> {
+    let mut targets: Vec<(u8, u64)> = records
+        .iter()
+        .filter(|rec| {
+            rec.tanggal.as_str() >= from_ymd
+                && rec.tanggal.as_str() <= to_ymd
+                && !(rec.satusehat_sync_status == "error"
+                    && crate::pacs::retry::is_permanent_error(&rec.satusehat_sync_message))
+                && (rec.satusehat_sync_status != "synced"
+                    || rec.satusehat_composition_id.trim().is_empty()
+                    || rec.satusehat_synced_at.as_str() < rec.updated_at.as_str())
+        })
+        .map(|rec| (u8::from(rec.satusehat_sync_status == "error"), rec.id))
+        .collect();
+    targets.sort_by_key(|(priority, id)| (*priority, *id));
+    let mut ids: Vec<u64> = targets.into_iter().map(|(_, id)| id).collect();
+    if limit > 0 && ids.len() > limit {
+        ids.truncate(limit);
+    }
+    ids
+}
+
 impl Default for ResumeService {
     fn default() -> Self {
         Self::new()
@@ -1316,23 +1346,7 @@ impl ResumeService {
                 .await?
         };
         let store = self.load();
-        let mut targets: Vec<u64> = store
-            .records
-            .iter()
-            .filter(|rec| {
-                rec.tanggal.as_str() >= from_ymd.as_str()
-                    && rec.tanggal.as_str() <= to_ymd.as_str()
-                    && !(rec.satusehat_sync_status == "error"
-                        && crate::pacs::retry::is_permanent_error(&rec.satusehat_sync_message))
-                    && (rec.satusehat_sync_status != "synced"
-                        || rec.satusehat_composition_id.trim().is_empty()
-                        || rec.satusehat_synced_at.as_str() < rec.updated_at.as_str())
-            })
-            .map(|rec| rec.id)
-            .collect();
-        if limit > 0 && targets.len() > limit {
-            targets.truncate(limit);
-        }
+        let targets = auto_sync_target_ids(&store.records, &from_ymd, &to_ymd, limit);
         let mut results = Vec::new();
         let mut synced = 0usize;
         let mut failed = 0usize;
@@ -4131,6 +4145,57 @@ fn condition_codes(resource: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_sync_dahulukan_pending_sebelum_error() {
+        let records = vec![
+            ResumeRecord {
+                id: 1,
+                tanggal: "2026-12-20".to_owned(),
+                satusehat_sync_status: "error".to_owned(),
+                satusehat_sync_message:
+                    "Encounter SATUSEHAT belum tersedia untuk Regno A1 (No. RM A1).".to_owned(),
+                ..ResumeRecord::default()
+            },
+            ResumeRecord {
+                id: 2,
+                tanggal: "2026-12-20".to_owned(),
+                satusehat_sync_status: "error".to_owned(),
+                satusehat_sync_message:
+                    "Diagnosa (ICD-10) E-Resume kosong — Encounter finished wajib memiliki diagnosis."
+                        .to_owned(),
+                ..ResumeRecord::default()
+            },
+            ResumeRecord {
+                id: 3,
+                tanggal: "2026-12-20".to_owned(),
+                satusehat_sync_status: "pending".to_owned(),
+                ..ResumeRecord::default()
+            },
+            ResumeRecord {
+                id: 4,
+                tanggal: "2026-12-20".to_owned(),
+                satusehat_sync_status: "pending".to_owned(),
+                ..ResumeRecord::default()
+            },
+            ResumeRecord {
+                id: 5,
+                tanggal: "2026-12-20".to_owned(),
+                satusehat_sync_status: "error".to_owned(),
+                satusehat_sync_message:
+                    "Encounter SATUSEHAT belum tersedia untuk Regno A5 (No. RM A5).".to_owned(),
+                ..ResumeRecord::default()
+            },
+        ];
+        assert_eq!(
+            auto_sync_target_ids(&records, "2026-12-14", "2026-12-20", 3),
+            vec![3, 4, 1]
+        );
+        assert_eq!(
+            auto_sync_target_ids(&records, "2026-12-14", "2026-12-20", 0),
+            vec![3, 4, 1, 5]
+        );
+    }
 
     #[test]
     fn parses_resume_row_columns() {
