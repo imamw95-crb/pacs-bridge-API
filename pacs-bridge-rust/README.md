@@ -17,6 +17,7 @@ implementasi PHP di root repo (`src/`, `public/index.php`).
 - [Obat E-Resume (Medication sample)](#obat-eresume-medication-sample)
 - [Instruksi Gizi — Transaksi Gizi Ranap (NutritionOrder)](#instruksi-gizi-transaksi-gizi-ranap-nutritionorder)
 - [ServiceRequest Radiologi (untuk ImagingStudy / DICOM Router)](#servicerequest-radiologi-untuk-imagingstudy-dicom-router)
+- [Peran & alur pengiriman SatuSehat](#peran--alur-pengiriman-satusehat)
 - [Log Kirim SatuSehat (dashboard)](#log-kirim-satusehat-dashboard)
 - [MCP server log SATUSEHAT (untuk AI, hemat token)](#mcp-server-log-satusehat-untuk-ai-hemat-token)
 - [Perintah konsol](#perintah-konsol)
@@ -483,6 +484,29 @@ sync berikutnya memakai `PUT`.
   di halaman Integrasi SatuSehat.
 - **Cron**: `pacs:sync-radiologi --quiet --days 7 --limit 25` menit `:35` tiap jam (lock global),
   lalu `pacs:send-satusehat` tiap 15 menit mengirim study yang ServiceRequest-nya sudah ada.
+
+## Peran & alur pengiriman SatuSehat
+
+Ringkasan peran/otorisasi dan alur pengiriman lengkap (DICOM Router + resource FHIR,
+penjadwalan cron, lock, rate limit): [docs/SATUSEHAT-FLOW.md](docs/SATUSEHAT-FLOW.md)
+dan diagram [docs/satusehat-flow.svg](docs/satusehat-flow.svg).
+
+| Peran / jalur | Kirim SatuSehat | Baca ringkasan/log |
+|---|---|---|
+| Manager (`admin`, sesi login) | ✅ `POST /satusehat/send`, semua tab & endpoint sync per resource (`require_admin`) | ✅ |
+| Operator (sesi login) | ❌ `403`; menu Integrasi SatuSehat tidak tampil | ✅ `/satusehat/summary`, `/satusehat/log`, `/satusehat/log/errors` (`require_staff`) |
+| Perawat (sesi login) | ❌ | ❌ (hanya hasil USG) |
+| `X-API-Key` (SIMRS/MCP) | ❌ (`require_admin` khusus sesi manager) | ✅ endpoint `require_staff` |
+| Cron / console (`pacs:*`) | ✅ `pacs:send-satusehat`, `pacs:sync-*` (audit `via=console`) | — |
+
+Alur singkat DICOM Router (`pacs:send-satusehat` / `POST /satusehat/send`, cron tiap 15 menit):
+lock `data/satusehat-send.lock` → tarik monitoring SIMRS (Rajal+Ranap, status Terkirim) →
+cocokkan ke study Orthanc (`PatientID` = RM, `StudyDate` = tanggal registrasi) → lewati
+`sudah_dikirim` / `tanpa_accession` / `tanpa_servicerequest` → C-STORE ke `DCMROUTER` (retry
+transient maks 3x) → catat `data/satusehat-sent.json` + audit `satusehat.send`. Resource FHIR
+(Composition, Immunization, Medication*, EpisodeOfCare, HIV, NutritionOrder, ServiceRequest)
+memakai pola tarik SIMRS → resolusi IHS/Encounter/Practitioner/KFA → POST/PUT FHIR → simpan
+status di `data/*.json`; worker cron berbagi flock global `/tmp/pacs-satusehat-worker.lock`.
 
 ## Log Kirim SatuSehat (dashboard)
 

@@ -1,0 +1,237 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1080" width="1440" height="1080" font-family="Segoe UI, Arial, sans-serif">
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+  </marker>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+    <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.10"/>
+  </filter>
+  <style>
+    .box { stroke: #cbd5e1; stroke-width: 1.5; filter: url(#shadow); }
+    .card { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+    .blue { fill: #eff6ff; stroke: #3b82f6; }
+    .slate { fill: #ffffff; stroke: #94a3b8; }
+    .green { fill: #ecfdf5; stroke: #10b981; }
+    .amber { fill: #fffbeb; stroke: #f59e0b; }
+    .red { fill: #fef2f2; stroke: #ef4444; }
+    .ok { fill: #dcfce7; stroke: #16a34a; }
+    .warn { fill: #fef3c7; stroke: #d97706; }
+    .no { fill: #fee2e2; stroke: #dc2626; }
+    .title { font-size: 25px; font-weight: 700; fill: #0f172a; }
+    .sub { font-size: 13px; fill: #475569; }
+    .h1 { font-size: 18px; font-weight: 700; fill: #0f172a; }
+    .h { font-size: 14px; font-weight: 700; fill: #0f172a; }
+    .t { font-size: 12px; fill: #334155; }
+    .ts { font-size: 11px; fill: #334155; }
+    .ti { font-size: 10.5px; fill: #1e293b; }
+    .badge { font-size: 10px; font-weight: 700; fill: #0f172a; }
+    .line { stroke: #475569; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+    .th { font-size: 11px; font-weight: 700; fill: #334155; }
+  </style>
+</defs>
+<rect width="1440" height="1080" fill="#ffffff"/>
+<text x="40" y="42" text-anchor="start" class="title">Peran &amp; Alur Pengiriman SATUSEHAT (RIS Rust)</text>
+<text x="40" y="66" text-anchor="start" class="sub">Bridge SIMRS ↔ Orthanc PACS — siapa yang boleh kirim, alur study DICOM ke DICOM Router Kemenkes, dan worker resource FHIR.</text>
+<rect x="30" y="88" width="340" height="962" rx="14" class="card"/>
+<text x="52" y="122" text-anchor="start" class="h1">Peran &amp; hak kirim</text>
+<text x="52" y="144" text-anchor="start" class="ts">Nilai internal: admin = Manager</text>
+<rect x="46" y="160" width="308" height="140" rx="10" class="slate"/>
+<text x="60" y="184" text-anchor="start" class="h">Manager (admin)</text>
+<rect x="60" y="194" width="104" height="20" rx="10" class="ok"/>
+<text x="112.0" y="208" text-anchor="middle" class="badge">BOLEH KIRIM</text>
+<text x="60" y="232" text-anchor="start" class="ts">Sesi login dashboard</text>
+<text x="60" y="249" text-anchor="start" class="ts">• POST /satusehat/send + tombol Kirim</text>
+<text x="60" y="266" text-anchor="start" class="ts">• Semua tab &amp; endpoint sync (require_admin)</text>
+<text x="60" y="283" text-anchor="start" class="ts">• Audit: via=session, role=admin</text>
+<rect x="46" y="314" width="308" height="112" rx="10" class="slate"/>
+<text x="60" y="338" text-anchor="start" class="h">Operator</text>
+<rect x="60" y="348" width="88" height="20" rx="10" class="warn"/>
+<text x="104.0" y="362" text-anchor="middle" class="badge">BACA SAJA</text>
+<text x="60" y="386" text-anchor="start" class="ts">Sesi login dashboard</text>
+<text x="60" y="403" text-anchor="start" class="ts">• GET /satusehat/summary, /log, /log/errors</text>
+<text x="60" y="420" text-anchor="start" class="ts">• Menu Integrasi tidak tampil; kirim → 403</text>
+<rect x="46" y="440" width="308" height="96" rx="10" class="slate"/>
+<text x="60" y="464" text-anchor="start" class="h">Perawat</text>
+<rect x="60" y="474" width="56" height="20" rx="10" class="no"/>
+<text x="88.0" y="488" text-anchor="middle" class="badge">TOLAK</text>
+<text x="60" y="512" text-anchor="start" class="ts">• Hanya hasil USG</text>
+<text x="60" y="529" text-anchor="start" class="ts">• Semua endpoint SATUSEHAT → 403</text>
+<rect x="46" y="550" width="308" height="112" rx="10" class="slate"/>
+<text x="60" y="574" text-anchor="start" class="h">X-API-Key (SIMRS / MCP)</text>
+<rect x="60" y="584" width="88" height="20" rx="10" class="warn"/>
+<text x="104.0" y="598" text-anchor="middle" class="badge">BACA SAJA</text>
+<text x="60" y="622" text-anchor="start" class="ts">• Hanya endpoint require_staff</text>
+<text x="60" y="639" text-anchor="start" class="ts">• MCP pacs-satusehat-log</text>
+<text x="60" y="656" text-anchor="start" class="ts">• require_admin menolak API key → 403</text>
+<rect x="46" y="676" width="308" height="112" rx="10" class="slate"/>
+<text x="60" y="700" text-anchor="start" class="h">Cron / console (pacs:*)</text>
+<rect x="60" y="710" width="104" height="20" rx="10" class="ok"/>
+<text x="112.0" y="724" text-anchor="middle" class="badge">BOLEH KIRIM</text>
+<text x="60" y="748" text-anchor="start" class="ts">• docker exec -u 33:33 pacs-bridge …</text>
+<text x="60" y="765" text-anchor="start" class="ts">• pacs:send-satusehat, pacs:sync-*</text>
+<text x="60" y="782" text-anchor="start" class="ts">• Audit: via=console (tanpa role)</text>
+<rect x="46" y="802" width="308" height="108" rx="10" class="amber"/>
+<text x="60" y="824" text-anchor="start" class="h">Aturan otorisasi (src/pacs/auth.rs)</text>
+<text x="60" y="846" text-anchor="start" class="ts">require_admin = sesi login &amp;&amp; role == admin</text>
+<text x="60" y="864" text-anchor="start" class="ts">require_staff = sesi/API key &amp; bukan perawat</text>
+<text x="60" y="882" text-anchor="start" class="ts">Menu Integrasi SatuSehat hanya untuk manager;</text>
+<text x="60" y="900" text-anchor="start" class="ts">URL langsung /integrasi-satusehat dialihkan.</text>
+<rect x="46" y="924" width="308" height="126" rx="10" class="slate"/>
+<text x="60" y="946" text-anchor="start" class="h">Konfigurasi (Pengaturan → SatuSehat)</text>
+<text x="60" y="968" text-anchor="start" class="ts">simrs_url, simrs_user, simrs_password → wajib</text>
+<text x="60" y="986" text-anchor="start" class="ts">dcmrouter_aet = DCMROUTER</text>
+<text x="60" y="1004" text-anchor="start" class="ts">satusehat_days = 7 (1–30)</text>
+<text x="60" y="1022" text-anchor="start" class="ts">satusehat_enabled = false → cron lewati</text>
+<text x="60" y="1040" text-anchor="start" class="ts">Client ID/Secret → cek ServiceRequest</text>
+<text x="390" y="116" text-anchor="start" class="h1">A. Study DICOM → DICOM Router Kemenkes (ImagingStudy)</text>
+<text x="390" y="136" text-anchor="start" class="ts">src/pacs/satusehat.rs • src/http/handlers/satusehat.rs • src/console/send_satusehat.rs</text>
+<rect x="390" y="150" width="188" height="172" rx="10" class="blue"/>
+<text x="402" y="176" text-anchor="start" class="h">1. Pemicu</text>
+<text x="402" y="200" text-anchor="start" class="ti">Cron tiap 15 menit</text>
+<text x="402" y="218" text-anchor="start" class="ti">pacs:send-satusehat --quiet</text>
+<text x="402" y="236" text-anchor="start" class="ti">Dashboard Manager →</text>
+<text x="402" y="254" text-anchor="start" class="ti">Integrasi SatuSehat →</text>
+<text x="402" y="272" text-anchor="start" class="ti">tab DICOM Router</text>
+<text x="402" y="290" text-anchor="start" class="ti">CLI / POST /satusehat/send</text>
+<rect x="596" y="150" width="188" height="172" rx="10" class="blue"/>
+<text x="608" y="176" text-anchor="start" class="h">2. Kandidat</text>
+<text x="608" y="200" text-anchor="start" class="ti">Lock: data/satusehat-send.lock</text>
+<text x="608" y="218" text-anchor="start" class="ti">Login SIMRS (do_login)</text>
+<text x="608" y="236" text-anchor="start" class="ti">Monitoring status Terkirim</text>
+<text x="608" y="254" text-anchor="start" class="ti">Rajal + Ranap, rentang N hari</text>
+<text x="608" y="272" text-anchor="start" class="ti">Cocokkan Orthanc:</text>
+<text x="608" y="290" text-anchor="start" class="ti">PatientID = RM</text>
+<text x="608" y="308" text-anchor="start" class="ti">StudyDate = tanggal registrasi</text>
+<rect x="802" y="150" width="188" height="172" rx="10" class="amber"/>
+<text x="814" y="176" text-anchor="start" class="h">3. Filter / keputusan</text>
+<text x="814" y="200" text-anchor="start" class="ti">Sudah di satusehat-sent.json → skip</text>
+<text x="814" y="218" text-anchor="start" class="ti">Tanpa AccessionNumber → skip</text>
+<text x="814" y="236" text-anchor="start" class="ti">ServiceRequest belum ada → skip</text>
+<text x="814" y="254" text-anchor="start" class="ti">(cek OAuth Client ID/Secret)</text>
+<text x="814" y="272" text-anchor="start" class="ti">limit tercapai → deferred</text>
+<text x="814" y="290" text-anchor="start" class="ti">dry_run → tidak kirim</text>
+<rect x="1008" y="150" width="188" height="172" rx="10" class="green"/>
+<text x="1020" y="176" text-anchor="start" class="h">4. Kirim C-STORE</text>
+<text x="1020" y="200" text-anchor="start" class="ti">Orthanc POST /modalities/</text>
+<text x="1020" y="218" text-anchor="start" class="ti">DCMROUTER/store + wait job</text>
+<text x="1020" y="236" text-anchor="start" class="ti">timeout 120 dtk (10–600)</text>
+<text x="1020" y="254" text-anchor="start" class="ti">Retry transient maks 3x</text>
+<text x="1020" y="272" text-anchor="start" class="ti">(network protocol / reject /</text>
+<text x="1020" y="290" text-anchor="start" class="ti">timeout / connection / eof)</text>
+<rect x="1214" y="150" width="188" height="172" rx="10" class="green"/>
+<text x="1226" y="176" text-anchor="start" class="h">5. Catat &amp; selesai</text>
+<text x="1226" y="200" text-anchor="start" class="ti">data/satusehat-sent.json</text>
+<text x="1226" y="218" text-anchor="start" class="ti">(kunci study_id, sent_at)</text>
+<text x="1226" y="236" text-anchor="start" class="ti">Audit satusehat.send</text>
+<text x="1226" y="254" text-anchor="start" class="ti">→ DICOM Router Kemenkes</text>
+<text x="1226" y="272" text-anchor="start" class="ti">→ router unggah ImagingStudy</text>
+<text x="1226" y="290" text-anchor="start" class="ti">ke SATUSEHAT</text>
+<line x1="578" y1="236.0" x2="596" y2="236.0" class="line"/>
+<line x1="784" y1="236.0" x2="802" y2="236.0" class="line"/>
+<line x1="990" y1="236.0" x2="1008" y2="236.0" class="line"/>
+<line x1="1196" y1="236.0" x2="1214" y2="236.0" class="line"/>
+<rect x="390" y="332" width="1012" height="30" rx="6" class="amber"/>
+<text x="896.0" y="352" text-anchor="middle" class="ts">Syarat DICOM Router: ServiceRequest untuk AccessionNumber sudah ada di SATUSEHAT — dibuat worker Radiologi (pacs:sync-radiologi, menit :35).</text>
+<text x="390" y="398" text-anchor="start" class="h1">B. Resource FHIR dari SIMRS → SATUSEHAT</text>
+<text x="390" y="418" text-anchor="start" class="ts">Pola umum semua worker (E-Resume, Prognas TB, Immunization, Medication*, HIV, Gizi, Radiologi)</text>
+<rect x="390" y="430" width="240" height="122" rx="10" class="blue"/>
+<text x="402" y="454" text-anchor="start" class="h">1. Ambil dari SIMRS</text>
+<text x="402" y="476" text-anchor="start" class="ti">Login SIMRS, tarik data:</text>
+<text x="402" y="493" text-anchor="start" class="ti">DataTables / AJAX / XLSX / form</text>
+<text x="402" y="510" text-anchor="start" class="ti">(E-Resume, vaksin, obat, TB,</text>
+<text x="402" y="527" text-anchor="start" class="ti">HIV, gizi, radiologi)</text>
+<rect x="648" y="430" width="240" height="122" rx="10" class="blue"/>
+<text x="660" y="454" text-anchor="start" class="h">2. Simpan data lokal</text>
+<text x="660" y="476" text-anchor="start" class="ti">data/&lt;resource&gt;.json</text>
+<text x="660" y="493" text-anchor="start" class="ti">status: pending / syncing /</text>
+<text x="660" y="510" text-anchor="start" class="ti">synced / error</text>
+<text x="660" y="527" text-anchor="start" class="ti">kunci unik per record</text>
+<rect x="906" y="430" width="240" height="122" rx="10" class="amber"/>
+<text x="918" y="454" text-anchor="start" class="h">3. Resolusi referensi</text>
+<text x="918" y="476" text-anchor="start" class="ti">Patient IHS (cache → GET → POST)</text>
+<text x="918" y="493" text-anchor="start" class="ti">Encounter (prioritas SIMRS;</text>
+<text x="918" y="510" text-anchor="start" class="ti">RIS buat baru bila &gt; 3 hari)</text>
+<text x="918" y="527" text-anchor="start" class="ti">Practitioner • KFA • Location</text>
+<rect x="1164" y="430" width="238" height="122" rx="10" class="green"/>
+<text x="1176" y="454" text-anchor="start" class="h">4. Kirim FHIR</text>
+<text x="1176" y="476" text-anchor="start" class="ti">POST bila belum ada ID</text>
+<text x="1176" y="493" text-anchor="start" class="ti">PUT bila sudah ada ID</text>
+<text x="1176" y="510" text-anchor="start" class="ti">cek identifier idempoten</text>
+<text x="1176" y="527" text-anchor="start" class="ti">OperationOutcome → status,</text>
+<text x="1176" y="544" text-anchor="start" class="ti">pesan + log record</text>
+<line x1="630" y1="491.0" x2="648" y2="491.0" class="line"/>
+<line x1="888" y1="491.0" x2="906" y2="491.0" class="line"/>
+<line x1="1146" y1="491.0" x2="1164" y2="491.0" class="line"/>
+<text x="390" y="584" text-anchor="start" class="h">Jadwal worker cron (deploy/cron-pacs-satusehat-rust + cron-pacs-prognas-rust)</text>
+<rect x="390" y="594" width="1012" height="30" rx="8" class="card"/>
+<text x="400" y="614" text-anchor="start" class="th">Jam</text>
+<text x="462" y="614" text-anchor="start" class="th">Perintah</text>
+<text x="662" y="614" text-anchor="start" class="th">Sumber SIMRS</text>
+<text x="912" y="614" text-anchor="start" class="th">Data lokal</text>
+<text x="1112" y="614" text-anchor="start" class="th">Resource SATUSEHAT</text>
+<rect x="390" y="628" width="1012" height="34" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="400" y="650" text-anchor="start" class="ti">:05</text>
+<text x="462" y="650" text-anchor="start" class="ti">pacs:sync-e-resume</text>
+<text x="662" y="650" text-anchor="start" class="ti">e_rekammedik/tra_e_rekammedik</text>
+<text x="912" y="650" text-anchor="start" class="ti">e-resume.json</text>
+<text x="1112" y="650" text-anchor="start" class="ti">Composition + resource tambahan</text>
+<rect x="390" y="662" width="1012" height="34" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+<text x="400" y="684" text-anchor="start" class="ti">:10</text>
+<text x="462" y="684" text-anchor="start" class="ti">pacs:sync-prognas-tb</text>
+<text x="662" y="684" text-anchor="start" class="ti">rm_report/register_pasientb</text>
+<text x="912" y="684" text-anchor="start" class="ti">prognas-tb.json</text>
+<text x="1112" y="684" text-anchor="start" class="ti">EpisodeOfCare (TB)</text>
+<rect x="390" y="696" width="1012" height="34" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="400" y="718" text-anchor="start" class="ti">:15</text>
+<text x="462" y="718" text-anchor="start" class="ti">pacs:sync-immunization</text>
+<text x="662" y="718" text-anchor="start" class="ti">apotekreport/report_pengeluaranvaksin</text>
+<text x="912" y="718" text-anchor="start" class="ti">immunization.json</text>
+<text x="1112" y="718" text-anchor="start" class="ti">Immunization</text>
+<rect x="390" y="730" width="1012" height="34" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+<text x="400" y="752" text-anchor="start" class="ti">:20</text>
+<text x="462" y="752" text-anchor="start" class="ti">pacs:sync-medication</text>
+<text x="662" y="752" text-anchor="start" class="ti">E-Resume &amp; RM Digital</text>
+<text x="912" y="752" text-anchor="start" class="ti">medication.json</text>
+<text x="1112" y="752" text-anchor="start" class="ti">Medication / Request / Dispense / Statement</text>
+<rect x="390" y="764" width="1012" height="34" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="400" y="786" text-anchor="start" class="ti">:25</text>
+<text x="462" y="786" text-anchor="start" class="ti">pacs:sync-hiv</text>
+<text x="662" y="786" text-anchor="start" class="ti">laporan HIV SIMRS</text>
+<text x="912" y="786" text-anchor="start" class="ti">hiv-register.json</text>
+<text x="1112" y="786" text-anchor="start" class="ti">Encounter + Condition B20–B24</text>
+<rect x="390" y="798" width="1012" height="34" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+<text x="400" y="820" text-anchor="start" class="ti">:30</text>
+<text x="462" y="820" text-anchor="start" class="ti">pacs:sync-gizi</text>
+<text x="662" y="820" text-anchor="start" class="ti">gizi/transaksi_gizi</text>
+<text x="912" y="820" text-anchor="start" class="ti">gizi-orders.json</text>
+<text x="1112" y="820" text-anchor="start" class="ti">NutritionOrder</text>
+<rect x="390" y="832" width="1012" height="34" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="400" y="854" text-anchor="start" class="ti">:35</text>
+<text x="462" y="854" text-anchor="start" class="ti">pacs:sync-radiologi</text>
+<text x="662" y="854" text-anchor="start" class="ti">radiologi2/transaksi_radiologi</text>
+<text x="912" y="854" text-anchor="start" class="ti">radiologi-service-requests.json</text>
+<text x="1112" y="854" text-anchor="start" class="ti">ServiceRequest (ACSN = AccessionNumber)</text>
+<text x="390" y="884" text-anchor="start" class="ts">Juga harian 02:00: pacs:sync-prognas-tb --quiet (cron-pacs-prognas). Semua worker resource memakai flock global /tmp/pacs-satusehat-worker.lock.</text>
+<rect x="390" y="902" width="326" height="128" rx="10" class="slate"/>
+<text x="404" y="926" text-anchor="start" class="h">Saklar &amp; lock</text>
+<text x="404" y="950" text-anchor="start" class="ti">satusehat_enabled=true wajib untuk cron/console</text>
+<text x="404" y="966" text-anchor="start" class="ti">  (--force / --dry-run melewati saklar)</text>
+<text x="404" y="982" text-anchor="start" class="ti">flock global /tmp/pacs-satusehat-worker.lock</text>
+<text x="404" y="998" text-anchor="start" class="ti">  → worker resource berjalan berurutan</text>
+<text x="404" y="1014" text-anchor="start" class="ti">lock sendiri: data/satusehat-send.lock</text>
+<rect x="727" y="902" width="326" height="128" rx="10" class="slate"/>
+<text x="741" y="926" text-anchor="start" class="h">Rate limit &amp; retry</text>
+<text x="741" y="950" text-anchor="start" class="ti">Throttle ≥ 1 request/detik per proses</text>
+<text x="741" y="966" text-anchor="start" class="ti">  (PACS_SATUSEHAT_MIN_INTERVAL_MS)</text>
+<text x="741" y="982" text-anchor="start" class="ti">HTTP 429 → retry maks 3x, jeda 60 dtk</text>
+<text x="741" y="998" text-anchor="start" class="ti">Record error permanen dilewati auto_sync</text>
+<text x="741" y="1014" text-anchor="start" class="ti">  (src/pacs/retry.rs)</text>
+<rect x="1064" y="902" width="338" height="128" rx="10" class="slate"/>
+<text x="1078" y="926" text-anchor="start" class="h">Monitoring &amp; log</text>
+<text x="1078" y="950" text-anchor="start" class="ti">GET /satusehat/summary, /satusehat/log,</text>
+<text x="1078" y="966" text-anchor="start" class="ti">  /satusehat/log/errors (require_staff)</text>
+<text x="1078" y="982" text-anchor="start" class="ti">GET /satusehat/candidates &amp; POST /satusehat/send</text>
+<text x="1078" y="998" text-anchor="start" class="ti">  (require_admin)</text>
+<text x="1078" y="1014" text-anchor="start" class="ti">Dashboard manager → tab Log Kirim • MCP log</text>
+<text x="40" y="1068" text-anchor="start" class="ts">Dokumentasi lengkap: docs/SATUSEHAT-FLOW.md • Kode: src/pacs/auth.rs, src/pacs/satusehat.rs, src/http/handlers/satusehat.rs, deploy/cron-pacs-satusehat-rust</text>
+</svg>

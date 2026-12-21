@@ -114,6 +114,8 @@ Catatan command:
   `success=false` tanpa mengubah status record menjadi error.
 - Endpoint dashboard dilindungi sesi manager; CLI dijalankan di container:
   `sudo docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust <command>`.
+- Ringkasan peran (role), alur kirim DICOM Router, dan resource FHIR lain:
+  [SATUSEHAT-FLOW.md](SATUSEHAT-FLOW.md).
 
 ## 6. Field status & error
 
