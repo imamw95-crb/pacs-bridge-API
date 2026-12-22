@@ -293,6 +293,35 @@ pub async fn images(
     Ok(respond::ok(Value::Array(list)))
 }
 
+/// `GET /studies/{key}/pdf` — dokumen ter-encapsulate (mis. laporan EKG PDF).
+pub async fn pdf(
+    Extension(context): Extension<AuthContext>,
+    Params(key): Params<String>,
+) -> Result<Response, BridgeError> {
+    auth::require(&context)?;
+    let mut studies = Bridge::from_setting_file().studies();
+    let Some(study) = studies.find_one_by_key(&key).await? else {
+        return Err(BridgeError::not_found(
+            "STUDY_NOT_FOUND",
+            format!("Study {key} belum masuk ke PACS. Coba lagi beberapa saat."),
+        ));
+    };
+    ensure_study_value_allowed(&context, &mut studies, &study).await?;
+
+    let Some(document) = studies.pdf_for_study(&study).await? else {
+        return Err(BridgeError::not_found(
+            "PDF_NOT_FOUND",
+            format!("Study {key} tidak memiliki dokumen PDF (mis. laporan EKG)."),
+        ));
+    };
+
+    Ok(respond::binary(
+        document.content,
+        &document.mime,
+        &document.filename,
+    ))
+}
+
 /// `GET /studies/{key}/zip-jpg`
 pub async fn zip_jpg(
     Extension(context): Extension<AuthContext>,

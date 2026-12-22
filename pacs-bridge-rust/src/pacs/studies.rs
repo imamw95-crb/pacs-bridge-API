@@ -10,6 +10,7 @@ use crate::pacs::zip::ZipWriter;
 pub const MIME_PNG: &str = "image/png";
 pub const MIME_JPEG: &str = "image/jpeg";
 pub const MIME_DICOM: &str = "application/dicom";
+pub const MIME_PDF: &str = "application/pdf";
 
 const MODALITY_DATE_MAX: usize = 8;
 /// Modalitas yang gambarnya TIDAK diberi watermark: citra USG/ECG sudah memuat identitas
@@ -794,6 +795,99 @@ impl StudyService {
             .map_err(BridgeError::from)
     }
 
+    async fn instance_encapsulated_mime(&self, instance_id: &str) -> Option<String> {
+        let path = format!("/instances/{}/tags?simplify", encode(instance_id));
+        let tags = self.client.json("GET", &path, None).await.ok()?;
+
+        encapsulated_mime_from_tags(&tags)
+    }
+
+    async fn fetch_encapsulated_document(
+        &self,
+        instance_id: &str,
+        mime: &str,
+    ) -> Result<Option<RenderedImage>, BridgeError> {
+        let path = format!("/instances/{}/content/0042-0011", encode(instance_id));
+        let content = match self.client.binary(&path, &[]).await {
+            Ok(content) => content,
+            Err(error) if error.status == 404 => return Ok(None),
+            Err(error) => return Err(BridgeError::from(error)),
+        };
+        if content.is_empty() {
+            return Ok(None);
+        }
+
+        let extension = if mime.eq_ignore_ascii_case(MIME_PDF) {
+            "pdf"
+        } else {
+            "bin"
+        };
+
+        Ok(Some(RenderedImage {
+            content,
+            mime: mime.to_owned(),
+            filename: format!("{instance_id}.{extension}"),
+            study_id: String::new(),
+        }))
+    }
+
+    /// Dokumen ter-encapsulate di instance DICOM (tag `0042,0011`), mis. laporan EKG PDF.
+    /// `None` bila instance tidak memiliki dokumen.
+    pub async fn encapsulated_pdf(
+        &self,
+        instance_id: &str,
+    ) -> Result<Option<RenderedImage>, BridgeError> {
+        let Some(mime) = self.instance_encapsulated_mime(instance_id).await else {
+            return Ok(None);
+        };
+
+        self.fetch_encapsulated_document(instance_id, &mime).await
+    }
+
+    /// Dokumen ter-encapsulate pertama milik satu study (mis. `/studies/{key}/pdf`).
+    pub async fn pdf_for_study(&self, study: &Value) -> Result<Option<RenderedImage>, BridgeError> {
+        let study_id = text_of(study.get("ID"));
+        if study_id.is_empty() {
+            return Ok(None);
+        }
+
+        let study = if study
+            .get("Series")
+            .and_then(Value::as_array)
+            .is_some_and(|series| !series.is_empty())
+        {
+            study.clone()
+        } else {
+            self.client
+                .study(&study_id)
+                .await
+                .map_err(BridgeError::from)?
+        };
+
+        for series_id in array_of_strings(study.get("Series")) {
+            let series = self
+                .client
+                .series(&series_id)
+                .await
+                .map_err(BridgeError::from)?;
+            let Some(instance_id) = array_of_strings(series.get("Instances")).into_iter().next()
+            else {
+                continue;
+            };
+            let Some(mime) = self.instance_encapsulated_mime(&instance_id).await else {
+                continue;
+            };
+            if let Some(document) = self
+                .fetch_encapsulated_document(&instance_id, &mime)
+                .await?
+            {
+                return Ok(Some(document));
+            }
+        }
+
+        Ok(None)
+    }
+
     /// Daftar instance (gambar) satu study, urut sesuai seri Orthanc.
     pub async fn image_list(&self, study_id: &str) -> Result<Vec<Value>, BridgeError> {
         let study = self
@@ -842,6 +936,9 @@ impl StudyService {
                     // Orientasi pasien + jarak antar-slice untuk label A/P/L/R dan MPR.
                     "image_orientation": viewer.orientation,
                     "slice_spacing": viewer.slice_spacing,
+                    // Dokumen ter-encapsulate (mis. laporan EKG PDF) tidak bisa dirender
+                    // Orthanc; dashboard menampilkannya lewat endpoint PDF.
+                    "encapsulated_mime": viewer.encapsulated_mime.as_deref(),
                 }));
             }
         }
@@ -938,6 +1035,7 @@ impl StudyService {
         meta.window_width = tags.get("WindowWidth").and_then(first_number);
         meta.pixel_spacing = tags.get("PixelSpacing").and_then(first_pair);
         meta.orientation = tags.get("ImageOrientationPatient").and_then(six_numbers);
+        meta.encapsulated_mime = encapsulated_mime_from_tags(&tags);
 
         meta.slice_spacing = self.slice_spacing(&tags, first, last, count).await;
 
@@ -1507,6 +1605,19 @@ pub struct ViewerMeta {
     pub pixel_spacing: Option<[f64; 2]>,
     pub orientation: Option<[f64; 6]>,
     pub slice_spacing: Option<f64>,
+    pub encapsulated_mime: Option<String>,
+}
+
+/// MIME dokumen yang di-encapsulate (`0042,0012`) bila instance memiliki
+/// `EncapsulatedDocument` (`0042,0011`), mis. laporan EKG Philips (`application/pdf`).
+pub fn encapsulated_mime_from_tags(tags: &Value) -> Option<String> {
+    let mime = text_of(tags.get("MIMETypeOfEncapsulatedDocument"));
+    if !mime.is_empty() {
+        return Some(mime);
+    }
+
+    tags.get("EncapsulatedDocument")
+        .map(|_| MIME_PDF.to_owned())
 }
 
 pub fn text_of(value: Option<&Value>) -> String {
@@ -1602,8 +1713,29 @@ fn array_of_strings(value: Option<&Value>) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_number, first_pair, six_numbers, three_numbers};
+    use super::{
+        encapsulated_mime_from_tags, first_number, first_pair, six_numbers, three_numbers,
+    };
     use serde_json::json;
+
+    #[test]
+    fn encapsulated_pdf_detected_from_simplified_tags() {
+        assert_eq!(
+            encapsulated_mime_from_tags(&json!({
+                "EncapsulatedDocument": null,
+                "MIMETypeOfEncapsulatedDocument": "application/pdf"
+            })),
+            Some("application/pdf".to_owned())
+        );
+        assert_eq!(
+            encapsulated_mime_from_tags(&json!({"EncapsulatedDocument": null})),
+            Some("application/pdf".to_owned())
+        );
+        assert_eq!(
+            encapsulated_mime_from_tags(&json!({"WindowCenter": "40"})),
+            None
+        );
+    }
 
     #[test]
     fn window_tags_accept_string_and_number() {

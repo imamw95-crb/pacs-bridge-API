@@ -59,6 +59,32 @@ pub async fn png(
     Ok(respond::binary(image.content, &image.mime, &image.filename))
 }
 
+/// `GET /instances/{id}/pdf` — dokumen ter-encapsulate (mis. laporan EKG PDF).
+pub async fn pdf(
+    Extension(context): Extension<AuthContext>,
+    Params(id): Params<String>,
+) -> Result<Response, BridgeError> {
+    auth::require(&context)?;
+    ensure_perawat_allowed(&context, &id).await?;
+    let document = Bridge::from_setting_file()
+        .studies()
+        .encapsulated_pdf(&id)
+        .await?;
+
+    let Some(document) = document else {
+        return Err(BridgeError::not_found(
+            "PDF_NOT_FOUND",
+            "Instance ini tidak memiliki dokumen PDF (mis. laporan EKG).",
+        ));
+    };
+
+    Ok(respond::binary(
+        document.content,
+        &document.mime,
+        &document.filename,
+    ))
+}
+
 /// `GET /instances/{id}/file` — file DICOM asli.
 pub async fn file(
     Extension(context): Extension<AuthContext>,

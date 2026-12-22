@@ -682,6 +682,10 @@ Catatan:
   crosshair sinkron, klik/drag untuk pindah koordinat, W/L real-time lewat LUT). Volume MPR
   dibangun **di browser** dari render PNG slice (`?width=256`) — 8-bit, untuk pratinjau, bukan
   citra diagnostik; tombol `MPR` atau tombol `M`.
+- **EKG (ECG)**: alat Philips mengirim SOP Class *12-lead ECG Waveform Storage* berisi
+  `EncapsulatedDocument` PDF (`0042,0011`), bukan pixel data gambar, sehingga Orthanc
+  `/rendered` membalas `415`. Bridge mengekstrak dokumen itu (`GET /studies/{key}/pdf` dan
+  `GET /instances/{id}/pdf`) dan dashboard menampilkannya di viewer PDF (bukan kanvas DICOM).
 
 ## Verifikasi yang sudah dijalankan
 
@@ -690,8 +694,8 @@ Terhadap Orthanc `10.4.0.10:8042` (read-only) dan data uji yang langsung dihapus
 - `/`, `/me`, `/login`, `/logout`, `/settings`, `/settings/api-key`, `/settings/password`
 - `/users` (GET/POST/PUT/DELETE, peran langsung berlaku), `/modalities`, `/audit`
 - `/worklists` (POST 201 → status `sent` → DELETE → `cancelled`, order uji dihapus)
-- `/studies/recent`, `/studies?accession=`, `/studies/{key}/jpg|png|images|zip-jpg|zip`,
-  `/instances/{id}/jpg|file`
+- `/studies/recent`, `/studies?accession=`, `/studies/{key}/jpg|png|images|pdf|zip-jpg|zip`,
+  `/instances/{id}/jpg|pdf|file`
 - `pacs:notify-studies --dry-run --latest`, `pacs:pull-santesrv1 --dry-run`,
   `pacs:send-satusehat --dry-run --days=7`
 - `/satusehat/candidates?days=7`, `/satusehat/send` (`dry_run`)

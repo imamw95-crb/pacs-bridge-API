@@ -164,6 +164,11 @@
   .study .thumb { height: 178px; background: #f1f4f8; display: grid; place-items: center; overflow: hidden; cursor: zoom-in; border-bottom: 1px solid var(--line); }
   .study .thumb img { width: 100%; height: 100%; object-fit: contain; transition: transform .18s; }
   .study .thumb.noimg::after { content: 'gambar belum tersedia'; color: var(--muted); font-size: 11.5px; }
+  .study .thumb .doc-thumb {
+    display: grid; gap: 2px; place-items: center; text-align: center;
+    font-size: 13px; font-weight: 700; color: #8a5a00;
+  }
+  .study .thumb .doc-thumb span { font-size: 11px; font-weight: 500; color: var(--muted); }
   .study .thumb:hover img { transform: scale(1.03); }
   .study .meta { padding: 10px 12px 8px; display: grid; gap: 3px; flex: 1; }
   .study .name { font-size: 13px; font-weight: 600; line-height: 1.35; }
@@ -294,7 +299,20 @@
   #modal .vload {
     position: absolute; inset: 0; display: grid; place-items: center; gap: 8px;
     color: #eee; font-size: 12.5px; background: rgba(38, 38, 38, .75); padding: 20px; text-align: center;
+    z-index: 10;
   }
+  #modal .vpdf {
+    position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; display: none;
+  }
+  #modal .viewer.pdf-mode .vtools,
+  #modal .viewer.pdf-mode .vfoot,
+  #modal .viewer.pdf-mode .vseries,
+  #modal .viewer.pdf-mode .vorient,
+  #modal .viewer.pdf-mode .vstack,
+  #modal .viewer.pdf-mode .vhud,
+  #modal .viewer.pdf-mode canvas { display: none !important; }
+  #modal .viewer.pdf-mode .vstage { background: #525659; }
+  #modal .viewer.pdf-mode .vpdf { display: block; }
   #modal .vfoot {
     display: flex; align-items: center; gap: 8px; padding: 6px 10px;
     background: #3a3a3a; border-top: 1px solid #555; color: #e2e2e2; font-size: 12px;
@@ -976,11 +994,13 @@
               <tr><td>GET</td><td class="path">/studies/{acc}/zip</td><td>unduh semua DICOM satu study</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/studies/{acc}/zip-jpg?quality=</td><td>ZIP berisi JPG ber-watermark, folder = No. RM (USG/EKG tanpa watermark)</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/studies/{acc}/images</td><td>daftar gambar study (instance)</td><td>✅</td></tr>
+              <tr><td>GET</td><td class="path">/studies/{acc}/pdf</td><td>dokumen ter-encapsulate (mis. laporan EKG PDF)</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/studies/{acc}/expertise</td><td>draf expertise AI terakhir (404 bila belum ada)</td><td>✅</td></tr>
               <tr><td>POST</td><td class="path">/studies/{acc}/expertise</td><td>buat draf expertise AI (Ollama vision; wajib verifikasi dokter)</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/ollama/status</td><td>status server Ollama + model vision</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/instances/{id}/jpg?quality=</td><td>1 gambar instance (JPEG)</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/instances/{id}/png?width=&amp;center=&amp;window=</td><td>1 gambar instance (PNG) + window/level untuk viewer</td><td>✅</td></tr>
+              <tr><td>GET</td><td class="path">/instances/{id}/pdf</td><td>dokumen ter-encapsulate 1 instance (mis. laporan EKG PDF)</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/instances/{id}/file</td><td>unduh 1 file DICOM</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/settings</td><td>baca konfigurasi aktif (tanpa info API key)</td><td>✅</td></tr>
               <tr><td>GET</td><td class="path">/settings/api-key</td><td>lihat API key utuh</td><td>❌ manager</td></tr>
@@ -1460,6 +1480,7 @@
       <div class="vt" id="modalTitle">—</div>
       <div class="vr">
         <a id="btnDlJpg" href="#" title="Unduh gambar JPEG beserta watermark">Unduh JPG</a>
+        <a id="btnDlPdf" href="#" style="display:none" title="Unduh laporan PDF (mis. EKG)">Unduh PDF</a>
         <a id="btnDlZip" href="#" title="Unduh semua JPG study (ber-watermark) dalam satu folder No. RM">Unduh ZIP (JPG)</a>
         <a id="btnDlZipDicom" href="#" title="Unduh semua file DICOM study sebagai ZIP">ZIP DICOM</a>
         <button class="ghost" id="btnFullscreen" title="Layar penuh (F)">Full</button>
@@ -1506,6 +1527,7 @@
           <div class="vhud vhud-tr" id="vHudTR"></div>
           <div class="vhud vhud-bl" id="vHudBL"></div>
           <div class="vhud vhud-br" id="vHudBR"></div>
+          <iframe id="vPdf" class="vpdf" title="Laporan PDF"></iframe>
           <div class="vload" id="modalLoading"><span class="spin"></span> memuat gambar…</div>
         </div>
       </div>
@@ -1963,8 +1985,11 @@ let pendingClearCallback = false;
     const key = acc || (s.ID || '');
     const modality = tags.Modality ? ` · <span class="tag">${esc(tags.Modality)}</span>` : '';
     const stationTag = tags.StationLabel ? ` · <span class="tag" title="Alat pengirim (StationName)">${esc(tags.StationLabel)}</span>` : '';
+    const isEcg = modalityCodes(tags.Modality).indexOf('ECG') !== -1;
     const img = key
-      ? `<img src="${basePath}studies/${encodeURIComponent(key)}/png?width=320" alt="" decoding="async" onerror="this.parentNode.classList.add('noimg');this.remove()">`
+      ? (isEcg
+        ? '<span class="doc-thumb"><b>EKG</b><span>Laporan PDF</span></span>'
+        : `<img src="${basePath}studies/${encodeURIComponent(key)}/png?width=320" alt="" decoding="async" onerror="this.parentNode.classList.add('noimg');this.remove()">`)
       : '<span class="muted">tanpa gambar</span>';
     const dlBase = acc ? esc(acc) : (pat.PatientID ? esc(pat.PatientID) : esc(key));
     // USG & EKG tidak diberi watermark (citra sudah memuat identitas pasien dari alat).
@@ -1974,7 +1999,10 @@ let pendingClearCallback = false;
       ? 'ZIP berisi semua JPG tanpa watermark (folder No. RM)'
       : 'ZIP berisi semua JPG ber-watermark (folder No. RM)';
     const zipJpg = key
-      ? `<a href="${basePath}studies/${encodeURIComponent(key)}/zip-jpg?quality=90" download="${esc(pat.PatientID || key)}.zip" title="${zipJpgTitle}">ZIP (JPG)</a>` : '';
+      ? (isEcg
+        ? `<a href="${basePath}studies/${encodeURIComponent(key)}/pdf" target="_blank" rel="noopener" title="Buka laporan EKG (PDF)">PDF EKG</a>`
+        : `<a href="${basePath}studies/${encodeURIComponent(key)}/zip-jpg?quality=90" download="${esc(pat.PatientID || key)}.zip" title="${zipJpgTitle}">ZIP (JPG)</a>`)
+      : '';
     const viewerData = [
       `data-key="${esc(key)}"`,
       `data-acc="${esc(acc)}"`,
@@ -1983,7 +2011,7 @@ let pendingClearCallback = false;
       `data-date="${esc(fmtDate(tags.StudyDate, tags.StudyTime))}"`,
       `data-mod="${esc(tags.Modality || '')}"`
     ].join(' ');
-    const full = key ? `<button class="primary view-btn" data-view="1" ${viewerData}>Lihat gambar</button>` : '';
+    const full = key ? `<button class="primary view-btn" data-view="1" ${viewerData}>${isEcg ? 'Lihat EKG' : 'Lihat gambar'}</button>` : '';
     const aiBtn = key && aiInfo.enabled
       ? `<button class="ghost ai-btn" data-ai="1" ${viewerData} title="Buat draf bacaan dengan AI (Ollama, jaringan lokal)">Draf AI</button>` : '';
 
@@ -2156,7 +2184,7 @@ let pendingClearCallback = false;
      (window-center/window-width) supaya kontras memakai pixel data asli, bukan filter CSS.
      Ukur panjang/sudut/ROI digambar di canvas overlay dan disimpan per instance. */
   const viewer = {
-    ready: false, key: '', info: null, modality: '',
+    ready: false, pdf: false, key: '', info: null, modality: '',
     seriesList: [], seriesIndex: 0, slices: [], index: 0,
     img: null, iw: 0, ih: 0, fit: 1, cw: 0, ch: 0, dpr: 1, renderWidth: 1024,
     zoom: 1, x: 0, y: 0,
@@ -3546,6 +3574,29 @@ let pendingClearCallback = false;
     return false;
   }
 
+  function vShowPdf(row, key, downloadName) {
+    const url = basePath + 'instances/' + encodeURIComponent(row.instance_id) + '/pdf';
+    const viewerEl = document.querySelector('#modal .viewer');
+    viewer.pdf = true;
+    viewer.ready = false;
+    if (viewerEl) viewerEl.classList.add('pdf-mode');
+    const frame = $('vPdf');
+    frame.onload = () => { if (viewer.pdf) vHideLoading(); };
+    frame.src = url;
+    frame.style.display = 'block';
+    $('btnDlPdf').href = url;
+    $('btnDlPdf').setAttribute('download', (downloadName || key || 'dokumen') + '.pdf');
+    $('btnDlPdf').style.display = '';
+    $('btnDlJpg').style.display = 'none';
+    $('btnDlZip').style.display = 'none';
+    $('btnDlZipDicom').href = basePath + 'studies/' + encodeURIComponent(key) + '/zip';
+    $('btnDlZipDicom').setAttribute('download', ((modalInfo && modalInfo.acc) || downloadName || key) + '.zip');
+    $('modalCap').textContent = 'Laporan PDF dari alat (mis. EKG) — bukan citra diagnostik. '
+      + 'Lihat di panel atau klik Unduh PDF untuk menyimpan.';
+    vShowLoading('memuat laporan PDF…');
+    setTimeout(() => { if (viewer.pdf) vHideLoading(); }, 4000);
+  }
+
   async function openModal(data) {
     const key = data && data.key ? String(data.key) : '';
     if (!key) return;
@@ -3556,6 +3607,15 @@ let pendingClearCallback = false;
     viewer.info = modalInfo;
     viewer.modality = String(data.mod || '').toUpperCase();
     viewer.ready = false;
+    viewer.pdf = false;
+    const modalViewer = document.querySelector('#modal .viewer');
+    if (modalViewer) modalViewer.classList.remove('pdf-mode');
+    $('vPdf').onload = null;
+    $('vPdf').src = 'about:blank';
+    $('vPdf').style.display = 'none';
+    $('btnDlPdf').style.display = 'none';
+    $('btnDlJpg').style.display = '';
+    $('btnDlZip').style.display = '';
     mprReset(false);
     viewer.img = null;
     viewer.iw = 0;
@@ -3620,6 +3680,11 @@ let pendingClearCallback = false;
       const list = await api('studies/' + encodeURIComponent(key) + '/images');
       if (modalKey !== key) return;
       if (!Array.isArray(list) || list.length === 0) throw new Error('Study belum memiliki gambar.');
+      const pdfRow = list.find((row) => row && /pdf/i.test(String(row.encapsulated_mime || '')));
+      if (pdfRow) {
+        vShowPdf(pdfRow, key, jpgName || key);
+        return;
+      }
       vBuildSeries(list);
       viewer.ready = true;
       // RadiAnt memilih seri terbesar (biasanya seri utama, bukan topogram).
@@ -3641,7 +3706,16 @@ let pendingClearCallback = false;
     vCineToggle(false);
     mprReset(false);
     $('modal').classList.remove('open');
+    const modalViewer = document.querySelector('#modal .viewer');
+    if (modalViewer) modalViewer.classList.remove('pdf-mode');
     viewer.ready = false;
+    viewer.pdf = false;
+    $('vPdf').onload = null;
+    $('vPdf').src = 'about:blank';
+    $('vPdf').style.display = 'none';
+    $('btnDlPdf').style.display = 'none';
+    $('btnDlJpg').style.display = '';
+    $('btnDlZip').style.display = '';
     viewer.img = null;
     viewer.token += 1;
     if (viewer.pending) {

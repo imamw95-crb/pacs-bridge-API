@@ -36,6 +36,7 @@ pub fn routes(route: &mut Router) {
     route.get("/studies/{key}/jpg", studies::jpg);
     route.get("/studies/{key}/png", studies::png);
     route.get("/studies/{key}/images", studies::images);
+    route.get("/studies/{key}/pdf", studies::pdf);
     // Arsip JPG study CT bisa >30 detik (render + watermark + encode per slice); PHP memakai
     // `set_time_limit(0)` untuk endpoint ini, jadi batas bawaan framework juga dilepas.
     route
@@ -54,6 +55,7 @@ pub fn routes(route: &mut Router) {
 
     route.get("/instances/{id}/jpg", instances::jpg);
     route.get("/instances/{id}/png", instances::png);
+    route.get("/instances/{id}/pdf", instances::pdf);
     route.get("/instances/{id}/file", instances::file);
 
     route.get("/settings", settings::show);
