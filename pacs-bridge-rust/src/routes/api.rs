@@ -75,8 +75,24 @@ pub fn routes(route: &mut Router) {
     route.get("/satusehat/summary", satusehat::summary);
     route.get("/satusehat/log", satusehat::log);
     route.get("/satusehat/log/errors", satusehat::log_errors);
+    route.get("/satusehat/workers", satusehat::workers);
     route.get("/satusehat/candidates", satusehat::candidates);
     route.post("/satusehat/send", satusehat::send);
+    route
+        .get("/satusehat/encounters/unsent", satusehat::unsent_encounters)
+        .middleware(Timeout::none());
+    route
+        .post("/satusehat/encounters/resend", satusehat::resend_encounters)
+        .middleware(Timeout::none());
+    route
+        .get("/satusehat/resources/unsent", satusehat::unsent_resources)
+        .middleware(Timeout::none());
+    route
+        .post("/satusehat/resources/resend", satusehat::resend_resources)
+        .middleware(Timeout::none());
+    route
+        .post("/satusehat/resources/generate", satusehat::generate_resources)
+        .middleware(Timeout::none());
 
     route.get("/e-resume", eresume::list);
     route.post("/e-resume/fetch", eresume::fetch);

@@ -359,6 +359,228 @@ pub fn error_groups(resource: &str, days: u32, limit: usize) -> Vec<Value> {
         .collect()
 }
 
+/// Worker cron SATUSEHAT yang dikenal: (event audit, label, jadwal). Semua tampil di kartu
+/// Status Worker Cron walau belum pernah jalan sejak audit terakhir (status `never`).
+const WORKER_EVENTS: [(&str, &str, &str); 11] = [
+    ("satusehat.send", "Kirim DICOM (DCMROUTER)", "tiap 15 menit"),
+    ("satusehat.resend_encounter", "Kirim Ulang Encounter (Monitoring V2)", "menit :02,:17,:32,:47"),
+    ("satusehat.resend_resource", "Kirim Ulang Resource (Monitoring V2)", "menit :07,:22,:37,:52"),
+    ("satusehat.generate_resource", "Generate Data Resource (Monitoring V2)", "menit :12,:27,:42,:57"),
+    ("e_resume.auto_sync", "Auto Sync E-Resume", "jam :05"),
+    ("prognas_tb.auto_sync", "Auto Sync Prognas TB", "jam :10 + harian 02:00"),
+    ("immunization.auto_sync", "Auto Sync Imunisasi", "jam :15"),
+    ("medication.auto_sync", "Auto Sync Medication", "jam :20"),
+    ("hiv.auto_sync", "Auto Sync HIV", "jam :25"),
+    ("gizi.auto_sync", "Auto Sync Gizi", "jam :30"),
+    ("radiologi.auto_sync", "ServiceRequest Radiologi", "jam :35"),
+];
+
+/// Status ringkas semua worker SATUSEHAT (termasuk yang belum pernah jalan): status terakhir,
+/// jumlah run, selisih waktu sejak run terakhir, dan jadwal cron.
+pub fn worker_status(limit_events: usize) -> Vec<Value> {
+    let events = limit_events.clamp(1, 50);
+    let mut items = worker_status_from_rows(read_worker_events());
+    items.truncate(events);
+    items
+}
+
+fn worker_status_from_rows(rows: Vec<Value>) -> Vec<Value> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut last_ts: BTreeMap<String, String> = BTreeMap::new();
+    let mut last_failed: BTreeMap<String, bool> = BTreeMap::new();
+
+    for row in rows {
+        let event = text(&row, "event");
+        if event.is_empty() || !is_satusehat_event(&event) {
+            continue;
+        }
+        let event = worker_canonical(&event).to_owned();
+        let failed = row.get("failed").and_then(Value::as_u64).unwrap_or(0) > 0;
+        *counts.entry(event.clone()).or_insert(0) += 1;
+        let ts = text(&row, "ts");
+        let seen = last_ts.get(&event).map(String::as_str).unwrap_or("");
+        if !ts.is_empty() && ts.as_str() >= seen {
+            last_ts.insert(event.clone(), ts);
+            last_failed.insert(event, failed);
+        }
+    }
+
+    let mut items: Vec<Value> = Vec::new();
+    let mut known: HashSet<String> = HashSet::new();
+    for (event, label, schedule) in WORKER_EVENTS {
+        known.insert(event.to_owned());
+        items.push(worker_item(
+            event,
+            label,
+            schedule,
+            &counts,
+            &last_ts,
+            &last_failed,
+        ));
+    }
+    // Event lain yang pernah tercatat (mis. kfa.download, satusehat.resend_encounter).
+    for event in last_ts.keys() {
+        if known.contains(event) {
+            continue;
+        }
+        items.push(worker_item(
+            event,
+            &worker_label(event),
+            "",
+            &counts,
+            &last_ts,
+            &last_failed,
+        ));
+    }
+
+    // Belum pernah jalan diletakkan lebih dulu, lalu yang paling lama tidak jalan.
+    items.sort_by(|left, right| {
+        let left_age = left.get("age_secs").and_then(Value::as_u64);
+        let right_age = right.get("age_secs").and_then(Value::as_u64);
+        match (left_age, right_age) {
+            (None, None) => left
+                .get("event")
+                .and_then(Value::as_str)
+                .cmp(&right.get("event").and_then(Value::as_str)),
+            (None, Some(_)) => std::cmp::Ordering::Less,
+            (Some(_), None) => std::cmp::Ordering::Greater,
+            (Some(left), Some(right)) => right.cmp(&left),
+        }
+    });
+    items
+}
+
+fn worker_item(
+    event: &str,
+    label: &str,
+    schedule: &str,
+    counts: &BTreeMap<String, usize>,
+    last_ts: &BTreeMap<String, String>,
+    last_failed: &BTreeMap<String, bool>,
+) -> Value {
+    let last = last_ts.get(event).cloned();
+    let failed = last_failed.get(event).copied().unwrap_or(false);
+    json!({
+        "event": event,
+        "label": label,
+        "schedule": schedule,
+        "last_run": last,
+        "last_status": if last.is_none() {
+            "never"
+        } else if failed {
+            "failed"
+        } else {
+            "success"
+        },
+        "runs": counts.get(event).copied().unwrap_or(0),
+        "age_secs": last.as_deref().and_then(ts_age_seconds),
+    })
+}
+
+/// Padukan nama event lama ke nama worker yang sama.
+fn worker_canonical(event: &str) -> &str {
+    match event {
+        "prognas.auto_sync" => "prognas_tb.auto_sync",
+        "medication_statement.auto_sync" => "medication.auto_sync",
+        other => other,
+    }
+}
+
+/// Semua event worker dari `data/audit.log` (+ `audit.log.1`) tanpa memuat event `request`,
+/// supaya status worker tidak tenggelam oleh log request dashboard yang sangat banyak.
+fn read_worker_events() -> Vec<Value> {
+    let current = paths::audit_file();
+    let rotated = current.with_extension("log.1");
+    let mut rows = Vec::new();
+    for path in [rotated, current] {
+        let Ok(file) = std::fs::File::open(&path) else {
+            continue;
+        };
+        let reader = std::io::BufReader::new(file);
+        for line in std::io::BufRead::lines(reader).map_while(Result::ok) {
+            let line = line.trim();
+            if !line.starts_with('{') {
+                continue;
+            }
+            let event = line
+                .split("\"event\":\"")
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+                .unwrap_or("");
+            if event.is_empty() || !is_satusehat_event(event) {
+                continue;
+            }
+            if let Ok(row) = serde_json::from_str::<Value>(line) {
+                rows.push(row);
+            }
+        }
+    }
+    rows
+}
+
+/// Label ramah untuk nama event audit worker.
+fn worker_label(event: &str) -> String {
+    match event {
+        "satusehat.send" => "Kirim DICOM (DCMROUTER)".to_owned(),
+        "satusehat.resend_encounter" => "Kirim Ulang Encounter".to_owned(),
+        "radiologi.auto_sync" => "ServiceRequest Radiologi".to_owned(),
+        "e_resume.auto_sync" => "Auto Sync E-Resume".to_owned(),
+        "immunization.auto_sync" => "Auto Sync Imunisasi".to_owned(),
+        "prognas_tb.auto_sync" | "prognas.auto_sync" => "Auto Sync Prognas TB".to_owned(),
+        "medication.auto_sync" | "medication_statement.auto_sync" => "Auto Sync Medication".to_owned(),
+        "hiv.auto_sync" => "Auto Sync HIV".to_owned(),
+        "gizi.auto_sync" => "Auto Sync Gizi".to_owned(),
+        "kfa.download" => "Download KFA".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+/// Selisih detik sejak timestamp ISO terakhir (WIB, selaras dengan `audit::unix_seconds`).
+fn ts_age_seconds(ts: &str) -> Option<u64> {
+    let (year, month, day, hour, minute, second, offset_sign, offset_hours) = parse_ts_parts(ts)?;
+    // Konversi ke detik epoch: hari sipil * 86400 - offset zona (agar UTC dan WIB
+    // sama-sama menghasilkan epoch yang benar), lalu selisih dengan epoch lokal sekarang.
+    let day_number = civil_day_number(i64::from(year), i64::from(month), i64::from(day));
+    let epoch_with_offset = day_number * 86_400
+        + i64::from(hour) * 3_600
+        + i64::from(minute) * 60
+        + i64::from(second)
+        - i64::from(offset_sign.saturating_mul(offset_hours)) * 3_600;
+    let age = audit::unix_seconds() - epoch_with_offset;
+    if age >= 0 { Some(age as u64) } else { None }
+}
+
+fn parse_ts_parts(ts: &str) -> Option<(i32, u32, u32, u32, u32, u32, i32, i32)> {
+    if ts.as_bytes().len() < 19 {
+        return None;
+    }
+    let year: i32 = ts.get(0..4)?.parse().ok()?;
+    let month: u32 = ts.get(5..7)?.parse().ok()?;
+    let day: u32 = ts.get(8..10)?.parse().ok()?;
+    let hour: u32 = ts.get(11..13)?.parse().ok()?;
+    let minute: u32 = ts.get(14..16)?.parse().ok()?;
+    let second: u32 = ts.get(17..19)?.parse().ok()?;
+    let tail = &ts[19..];
+    let (sign, offset_hours) = parse_ts_offset(tail);
+    Some((year, month, day, hour, minute, second, sign, offset_hours))
+}
+
+fn parse_ts_offset(tail: &str) -> (i32, i32) {
+    if tail.is_empty() {
+        return (1, 7);
+    }
+    if tail.starts_with('Z') || tail.starts_with('z') {
+        return (1, 0);
+    }
+    let sign = match tail.chars().next() {
+        Some('-') => -1,
+        _ => 1,
+    };
+    let digits: String = tail.chars().skip(1).filter(|c| c.is_ascii_digit()).take(2).collect();
+    let hours: i32 = digits.parse().unwrap_or(7);
+    (sign, hours)
+}
+
 fn stores() -> [(&'static str, &'static str, std::path::PathBuf); 7] {
     [
         ("e-resume", "Composition (E-Resume)", paths::eresume_file()),
@@ -712,7 +934,8 @@ fn classify(pattern: &str, example: &str, http: Option<i64>) -> (&'static str, &
 
 #[cfg(test)]
 mod tests {
-    use super::{civil_day_number, classify, collapse_numbers, collapse_quotes, is_satusehat_event, normalize_message, replace_dates, replace_uuids};
+    use super::{civil_day_number, classify, collapse_numbers, collapse_quotes, is_satusehat_event, normalize_message, replace_dates, replace_uuids, ts_age_seconds};
+    use crate::pacs::audit;
 
     #[test]
     fn satusehat_event_prefixes_are_recognized() {
@@ -721,6 +944,48 @@ mod tests {
         assert!(is_satusehat_event("radiologi.auto_sync"));
         assert!(!is_satusehat_event("request"));
         assert!(!is_satusehat_event("auth.login"));
+    }
+
+    #[test]
+    fn worker_status_lists_all_known_workers() {
+        use super::worker_status_from_rows;
+        use serde_json::json;
+
+        let items = worker_status_from_rows(vec![
+            json!({"event": "satusehat.send", "ts": "2026-12-26T21:15:07+07:00", "failed": 0}),
+            json!({"event": "immunization.auto_sync", "ts": "2026-12-26T21:18:09+07:00", "failed": 4}),
+            json!({"event": "request", "ts": "2026-12-26T21:18:10+07:00"}),
+        ]);
+        // Semua worker dikenal tetap tampil walau belum pernah jalan.
+        assert_eq!(items.len(), 11);
+        let by_event = |event: &str| {
+            items
+                .iter()
+                .find(|item| item.get("event").and_then(|value| value.as_str()) == Some(event))
+                .expect("worker dikenal")
+        };
+        let vaksin = by_event("immunization.auto_sync");
+        assert_eq!(vaksin.get("last_status").and_then(|value| value.as_str()), Some("failed"));
+        assert_eq!(vaksin.get("runs").and_then(|value| value.as_u64()), Some(1));
+        assert_eq!(
+            by_event("satusehat.send").get("last_status").and_then(|value| value.as_str()),
+            Some("success")
+        );
+        let never = by_event("hiv.auto_sync");
+        assert_eq!(never.get("last_status").and_then(|value| value.as_str()), Some("never"));
+        assert!(never.get("last_run").map(|value| value.is_null()).unwrap_or(false));
+        assert!(
+            never
+                .get("schedule")
+                .and_then(|value| value.as_str())
+                .unwrap_or("")
+                .contains(":25")
+        );
+        // Worker yang belum pernah jalan diletakkan paling atas.
+        assert_eq!(
+            items[0].get("last_status").and_then(|value| value.as_str()),
+            Some("never")
+        );
     }
 
     #[test]
@@ -791,5 +1056,16 @@ mod tests {
         let today = civil_day_number(2026, 12, 17);
         assert_eq!(today - civil_day_number(2026, 12, 16), 1);
         assert_eq!(today - civil_day_number(2026, 11, 17), 30);
+    }
+
+    #[test]
+    fn ts_age_seconds_understands_offsets() {
+        // 2026-12-23 07:45:03 WIB == 2026-12-23 00:45:03 UTC == 2026-12-23T00:45:03Z.
+        let epoch = civil_day_number(2026, 12, 23) * 86_400 + 45 * 60 + 3;
+        let age = ts_age_seconds("2026-12-23T07:45:03+07:00");
+        assert_eq!(age, Some((audit::unix_seconds() - epoch) as u64));
+        assert_eq!(ts_age_seconds("2026-12-23T00:45:03Z"), age);
+        assert_eq!(ts_age_seconds("2026-12-23T00:45:03+00:00"), age);
+        assert_eq!(ts_age_seconds(""), None);
     }
 }

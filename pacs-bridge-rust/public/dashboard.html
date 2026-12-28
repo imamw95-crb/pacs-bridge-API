@@ -438,6 +438,25 @@
   }
   #intSummary .int-kfa-tools .int-kfa { flex: 1; min-width: 220px; font-size: 11.5px; }
   #intSummary .int-kfa-tools button { padding: 5px 10px; font-size: 12px; }
+  #intSummary .int-workers-head {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line);
+  }
+  #intSummary .int-workers-head h4 { margin: 0; font-size: 13px; font-weight: 650; }
+  #intSummary .int-workers-head button { padding: 4px 9px; font-size: 11.5px; }
+  #intSummary .int-workers-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  #intSummary .int-worker {
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; background: #fff; font-size: 11.5px;
+  }
+  #intSummary .int-worker-label { font-weight: 650; color: var(--text); white-space: nowrap; }
+  #intSummary .int-worker-meta { color: var(--muted); margin-left: auto; white-space: nowrap; }
+  #intSummary .int-worker .pt-badge { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; }
+  #intSummary .int-worker .pt-badge.ok { background: #dcfce7; color: #166534; }
+  #intSummary .int-worker .pt-badge.err { background: #fee2e2; color: #991b1b; }
+  @media (max-width: 520px) {
+    #intSummary .int-workers-grid { grid-template-columns: 1fr; }
+  }
   @media (max-width: 800px) {
     #intSummary .int-res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -1013,6 +1032,11 @@
               <tr><td>POST</td><td class="path">/modalities/{aet}/echo</td><td>tes C-ECHO ke alat (cek IP/port/AET)</td><td>❌ manager</td></tr>
               <tr><td>GET</td><td class="path">/satusehat/candidates?days=</td><td>encounter SIMRS terkirim + study Orthanc yang cocok</td><td>❌ manager</td></tr>
               <tr><td>POST</td><td class="path">/satusehat/send</td><td>kirim study terpilih/semua ke DCMROUTER (C-STORE)</td><td>❌ manager</td></tr>
+              <tr><td>GET</td><td class="path">/satusehat/encounters/unsent?days=</td><td>kunjungan SIMRS yang belum punya ID Encounter (siap kirim ulang)</td><td>❌ manager</td></tr>
+              <tr><td>POST</td><td class="path">/satusehat/encounters/resend</td><td>kirim ulang Encounter via bundle SIMRS → SATUSEHAT</td><td>❌ manager</td></tr>
+              <tr><td>GET</td><td class="path">/satusehat/resources/unsent?days=</td><td>kunjungan dengan resource belum terkirim per tab resource Monitoring V2</td><td>❌ manager</td></tr>
+              <tr><td>POST</td><td class="path">/satusehat/resources/resend</td><td>kirim ulang resource (Condition/Observation/.../Obat) lewat endpoint SIMRS</td><td>❌ manager</td></tr>
+              <tr><td>POST</td><td class="path">/satusehat/resources/generate</td><td>Generate Data tab resource Monitoring V2 (baris lokal SIMRS, tanpa kirim)</td><td>❌ manager</td></tr>
             </tbody>
           </table>
 
@@ -1103,6 +1127,14 @@
         <button class="ghost" id="btnKfaDownload" title="Unduh seluruh master KFA obat dari SATUSEHAT ke RIS">⬇ Download KFA</button>
         <button class="ghost" id="btnKfaMatch" title="Cocokkan nama obat SIMRS dengan master KFA lokal">Cocokkan Obat</button>
       </div>
+      <div class="int-workers">
+        <div class="int-workers-head">
+          <h4>Status Worker Cron</h4>
+          <div class="spacer"></div>
+          <button class="ghost" id="btnIntWorkersRefresh" title="Muat ulang status worker">↻ Refresh</button>
+        </div>
+        <div id="intWorkers" class="int-workers-grid"><div class="muted">Memuat status worker…</div></div>
+      </div>
     </section>
     <div class="int-tabs" role="tablist">
       <button type="button" class="int-tab active" id="intTabDicom" data-tab="dicom">DICOM Router</button>
@@ -1141,6 +1173,103 @@
       <code>StudyDate</code> DICOM. Study tanpa <code>AccessionNumber</code> dilewati; study yang
       sudah dikirim tidak dikirim ulang (state di <code>data/satusehat-sent.json</code>).
     </div>
+  </div>
+  <div class="card" id="ssResendCard" style="margin-top:14px">
+    <div class="row">
+      <div>
+        <h3>Kirim Ulang Encounter (SIMRS → SATUSEHAT)</h3>
+        <div class="muted">
+          Kunjungan SIMRS yang belum punya <strong>ID Encounter</strong> (status Belum Terkirim)
+          dikirim ulang lewat bundle SIMRS <code>satusehat/encounter_bundle/{regno}</code> — sama
+          seperti tombol <strong>Kirim Ulang</strong> di halaman Monitoring SatuSehat V2.
+          Rentang hari berakhir <strong>kemarin</strong> — kunjungan hari H (kurang dari 24 jam)
+          tidak dikirim karena datanya masih berubah.
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">Encounter → SatuSehat</span>
+    </div>
+    <div class="row ss-tools">
+      <label for="ssResendDays" class="muted">Rentang hari</label>
+      <input id="ssResendDays" type="number" min="1" max="30" value="7" style="width:70px">
+      <select id="ssResendJenis" title="Jenis rawat">
+        <option value="">Rajal + Ranap</option>
+        <option value="Y">Rajal</option>
+        <option value="N">Ranap</option>
+      </select>
+      <select id="ssResendEselon" title="Penjamin">
+        <option value="">Semua penjamin</option>
+        <option value="bpjs">BPJS</option>
+        <option value="non">Non BPJS</option>
+      </select>
+      <label for="ssResendLimit" class="muted">Batas kirim</label>
+      <input id="ssResendLimit" type="number" min="0" max="500" value="10" style="width:70px" title="0 = semua">
+      <button class="ghost" id="btnSsResendLoad">↻ Muat yang belum terkirim</button>
+      <button class="primary" id="btnSsResendSelected" disabled>Kirim ulang terpilih</button>
+      <button class="ghost" id="btnSsResendAll" disabled>Kirim ulang (batas)</button>
+      <span id="ssResendStatus" class="muted"></span>
+    </div>
+    <div id="ssResendInfo" class="muted" style="font-size:12px;margin-bottom:6px"></div>
+    <div id="ssResendList" class="ss-list"><div class="empty">Belum dimuat. Klik "Muat yang belum terkirim".</div></div>
+    <div id="ssResendResult" style="margin-top:10px"></div>
+  </div>
+  <div class="card" id="ssResCard" style="margin-top:14px">
+    <div class="row">
+      <div>
+        <h3>Kirim Ulang Resource (Monitoring V2)</h3>
+        <div class="muted">
+          Semua tab resource halaman Monitoring V2: Encounter, Condition, Observation, Procedure,
+          AllergyIntolerance, Service Request, Specimen, Imaging, Composition, Nutrition Order,
+          Immunization, Obat. Daftar dari <code>ambil_kunjungan_kirim_ulang</code>, dikirim lewat
+          <code>satusehat/kirim_encounter|kirim_resource|kirim_obat/{regno}</code> (Encounter
+          dikirim dulu bila belum ada). Worker cron hanya mengirim resource untuk kunjungan yang
+          Encounter-nya sudah ada; kunjungan tanpa Encounter ditangani kartu
+          <strong>Kirim Ulang Encounter</strong>. Rentang hari berakhir <strong>kemarin</strong>
+          (kunjungan hari H tidak dikirim).
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">Resource → SatuSehat</span>
+    </div>
+    <div class="row ss-tools">
+      <label for="ssResDays" class="muted">Rentang hari</label>
+      <input id="ssResDays" type="number" min="1" max="30" value="7" style="width:70px">
+      <select id="ssResTipe" title="Tipe resource">
+        <option value="">Semua tab resource</option>
+        <option value="Encounter">Encounter</option>
+        <option value="Condition">Condition</option>
+        <option value="Observation">Observation</option>
+        <option value="Procedure">Procedure</option>
+        <option value="AllergyIntolerance">Alergi (AllergyIntolerance)</option>
+        <option value="ServiceRequest">Service Request</option>
+        <option value="Specimen">Specimen</option>
+        <option value="ImagingStudy">Imaging (ImagingStudy)</option>
+        <option value="Composition">Composition</option>
+        <option value="NutritionOrder">Nutrition Order</option>
+        <option value="Immunization">Immunization</option>
+        <option value="Obat">Obat (Medication/Request/Dispense/Pengkajian)</option>
+      </select>
+      <select id="ssResJenis" title="Jenis rawat">
+        <option value="">Rajal + Ranap</option>
+        <option value="Y">Rajal</option>
+        <option value="N">Ranap</option>
+      </select>
+      <select id="ssResEselon" title="Penjamin">
+        <option value="">Semua penjamin</option>
+        <option value="bpjs">BPJS</option>
+        <option value="non">Non BPJS</option>
+      </select>
+      <label for="ssResLimit" class="muted">Batas kirim</label>
+      <input id="ssResLimit" type="number" min="0" max="500" value="10" style="width:70px" title="0 = semua">
+      <button class="ghost" id="btnSsResLoad">↻ Muat resource belum terkirim</button>
+      <button class="ghost" id="btnSsResGenerate" title="Siapkan baris lokal SIMRS (generate) tanpa kirim">⚙ Generate data</button>
+      <button class="primary" id="btnSsResSendSelected" disabled>Kirim ulang terpilih</button>
+      <button class="ghost" id="btnSsResSendAll" disabled>Kirim ulang (batas)</button>
+      <span id="ssResStatus" class="muted"></span>
+    </div>
+    <div id="ssResInfo" class="muted" style="font-size:12px;margin-bottom:6px"></div>
+    <div id="ssResList" class="ss-list"><div class="empty">Belum dimuat. Klik "Muat resource belum terkirim".</div></div>
+    <div id="ssResResult" style="margin-top:10px"></div>
   </div>
 </div>
 
@@ -4248,6 +4377,338 @@ let pendingClearCallback = false;
     if (e.target && e.target.classList && e.target.classList.contains('ssChk')) updateSsSelection();
   });
 
+  /* ---------- kirim ulang encounter belum terkirim (bundle SIMRS) ---------- */
+  let ssResendItems = [];
+  let ssResendBusy = false;
+
+  function ssResendParams() {
+    const days = parseInt($('ssResendDays').value, 10) || 7;
+    const qs = new URLSearchParams({ days: String(days) });
+    const jenis = ($('ssResendJenis') || {}).value || '';
+    const eselon = ($('ssResendEselon') || {}).value || '';
+    if (jenis) qs.set('jenis', jenis);
+    if (eselon) qs.set('eselon', eselon);
+    return qs.toString();
+  }
+
+  function updateSsResendSelection() {
+    const checked = $('ssResendList').querySelectorAll('.ssResendChk:checked').length;
+    $('btnSsResendSelected').disabled = ssResendBusy || checked === 0;
+    $('btnSsResendAll').disabled = ssResendBusy || ssResendItems.length === 0;
+    $('btnSsResendSelected').textContent = checked > 0
+      ? 'Kirim ulang terpilih (' + checked + ')'
+      : 'Kirim ulang terpilih';
+  }
+
+  function renderSsResend(payload) {
+    ssResendItems = (payload && payload.items) || [];
+    const win = (payload && payload.window) || {};
+    $('ssResendInfo').textContent = 'Rentang ' + (win.from || '—') + ' s.d. ' + (win.to || '—') +
+      ' · belum terkirim ' + ((payload && payload.total) || 0) + ' kunjungan';
+    if (!ssResendItems.length) {
+      $('ssResendList').innerHTML = '<div class="empty">Tidak ada kunjungan yang belum terkirim pada rentang ini.</div>';
+      updateSsResendSelection();
+      return;
+    }
+    const rows = ssResendItems.map((item) => '<tr>' +
+      '<td><input type="checkbox" class="ssResendChk" data-regno="' + esc(item.regno) + '"></td>' +
+      '<td class="mono">' + esc(item.regno || '') + '</td>' +
+      '<td class="mono">' + esc(item.rm || '') + '</td>' +
+      '<td>' + esc(item.nama || '—') + '</td>' +
+      '<td>' + esc(item.tanggal_reg || '') + '</td>' +
+      '<td>' + esc(item.dpjp || '') + '</td>' +
+      '<td>' + esc(item.class || '') + '</td>' +
+      '</tr>').join('');
+    $('ssResendList').innerHTML = '<table><thead><tr>' +
+      '<th></th><th>Regno</th><th>No. RM</th><th>Nama</th><th>Tgl Reg</th><th>DPJP</th><th>Tipe</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+    updateSsResendSelection();
+  }
+
+  async function loadSsResend() {
+    $('ssResendStatus').textContent = 'Memuat daftar belum terkirim…';
+    $('btnSsResendLoad').disabled = true;
+    $('ssResendResult').innerHTML = '';
+    try {
+      const payload = await api('satusehat/encounters/unsent?' + ssResendParams());
+      renderSsResend(payload);
+      $('ssResendStatus').textContent = '';
+    } catch (err) {
+      $('ssResendList').innerHTML = '<div class="empty">Gagal memuat: ' + esc(err.message) + '</div>';
+      $('ssResendStatus').textContent = '';
+      toast('Gagal memuat kunjungan belum terkirim: ' + err.message, 'err');
+    } finally {
+      $('btnSsResendLoad').disabled = false;
+      updateSsResendSelection();
+    }
+  }
+
+  function renderSsResendResult(results) {
+    if (!results.length) {
+      $('ssResendResult').innerHTML = '';
+      return;
+    }
+    const label = (action) => {
+      if (action === 'sent') return '<span class="ss-ready">Terkirim</span>';
+      if (action === 'already') return '<span class="ss-ready">Sudah terkirim</span>';
+      return '<span class="ss-bad">Gagal</span>';
+    };
+    const rows = results.map((row) => '<tr>' +
+      '<td class="mono">' + esc(row.regno || '') + '</td>' +
+      '<td>' + label(row.action || '') + '</td>' +
+      '<td class="mono">' + esc(row.encounter_id || '—') + '</td>' +
+      '<td>' + esc(row.message || '') + '</td>' +
+      '<td>' + (row.duration_ms != null ? (row.duration_ms / 1000).toFixed(1) + ' dtk' : '') + '</td>' +
+      '</tr>').join('');
+    $('ssResendResult').innerHTML = '<table><thead><tr>' +
+      '<th>Regno</th><th>Hasil</th><th>ID Encounter</th><th>Pesan</th><th>Durasi</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  async function resendEncounters(regnos) {
+    if (ssResendBusy) return;
+    ssResendBusy = true;
+    updateSsResendSelection();
+    const days = parseInt($('ssResendDays').value, 10) || 7;
+    const jenis = ($('ssResendJenis') || {}).value || '';
+    const eselon = ($('ssResendEselon') || {}).value || '';
+    const limitInput = parseInt(($('ssResendLimit') || {}).value, 10);
+    const payload = { days: days, jenis: jenis, eselon: eselon, delay_ms: 1000 };
+    if (Array.isArray(regnos) && regnos.length) {
+      payload.regnos = regnos;
+      payload.limit = 0;
+    } else {
+      payload.limit = isNaN(limitInput) ? 10 : Math.max(0, limitInput);
+    }
+    $('ssResendStatus').textContent = 'Mengirim ulang Encounter ke SATUSEHAT…';
+    try {
+      const result = await api('satusehat/encounters/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const s = result.summary || {};
+      $('ssResendStatus').textContent = 'Selesai: terkirim ' + (s.sent || 0) + ', sudah ' + (s.already || 0) +
+        ', gagal ' + (s.failed || 0) + (s.deferred ? ', ditunda ' + s.deferred : '');
+      renderSsResendResult(result.results || []);
+      toast('Kirim ulang Encounter: ' + (s.sent || 0) + ' terkirim, ' + (s.failed || 0) + ' gagal',
+        (s.failed || 0) ? 'err' : 'ok');
+      if ((s.sent || 0) + (s.already || 0) > 0) await loadSsResend();
+    } catch (err) {
+      $('ssResendStatus').textContent = '';
+      toast('Gagal kirim ulang Encounter: ' + err.message, 'err');
+    } finally {
+      ssResendBusy = false;
+      updateSsResendSelection();
+    }
+  }
+
+  $('btnSsResendLoad').addEventListener('click', loadSsResend);
+  $('btnSsResendAll').addEventListener('click', () => {
+    const limit = ($('ssResendLimit') || {}).value || '10';
+    if (!confirm('Kirim ulang Encounter yang belum terkirim ke SATUSEHAT?\n\nRentang: ' +
+      $('ssResendDays').value + ' hari · Batas: ' + limit + ' (0 = semua)')) return;
+    resendEncounters([]);
+  });
+  $('btnSsResendSelected').addEventListener('click', () => {
+    const regnos = Array.from($('ssResendList').querySelectorAll('.ssResendChk:checked'))
+      .map((el) => el.getAttribute('data-regno'));
+    if (regnos.length && confirm('Kirim ulang ' + regnos.length + ' kunjungan terpilih ke SATUSEHAT?')) {
+      resendEncounters(regnos);
+    }
+  });
+  $('ssResendList').addEventListener('change', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('ssResendChk')) updateSsResendSelection();
+  });
+
+  /* ---------- kirim ulang resource (tab monitoring V2) ---------- */
+  let ssResItems = [];
+  let ssResBusy = false;
+
+  function ssResParams() {
+    const days = parseInt($('ssResDays').value, 10) || 7;
+    const qs = new URLSearchParams({ days: String(days) });
+    const tipe = ($('ssResTipe') || {}).value || '';
+    const jenis = ($('ssResJenis') || {}).value || '';
+    const eselon = ($('ssResEselon') || {}).value || '';
+    if (tipe) qs.set('tipe', tipe);
+    if (jenis) qs.set('jenis', jenis);
+    if (eselon) qs.set('eselon', eselon);
+    return qs.toString();
+  }
+
+  function updateSsResSelection() {
+    const checked = $('ssResList').querySelectorAll('.ssResChk:checked').length;
+    $('btnSsResSendSelected').disabled = ssResBusy || checked === 0;
+    $('btnSsResSendAll').disabled = ssResBusy || ssResItems.length === 0;
+    $('btnSsResSendSelected').textContent = checked > 0
+      ? 'Kirim ulang terpilih (' + checked + ')'
+      : 'Kirim ulang terpilih';
+  }
+
+  function renderSsRes(payload) {
+    ssResItems = (payload && payload.items) || [];
+    const win = (payload && payload.window) || {};
+    const byTipe = (payload && payload.by_tipe) || {};
+    const parts = Object.keys(byTipe).filter((k) => Number(byTipe[k] || 0) > 0).map((k) => k + '=' + byTipe[k]);
+    $('ssResInfo').textContent = 'Rentang ' + (win.from || '—') + ' s.d. ' + (win.to || '—') +
+      ' · belum terkirim ' + ((payload && payload.total) || 0) + ' item' +
+      (parts.length ? ' (' + parts.join(', ') + ')' : '');
+    if (!ssResItems.length) {
+      $('ssResList').innerHTML = '<div class="empty">Tidak ada resource yang belum terkirim pada filter ini.</div>';
+      updateSsResSelection();
+      return;
+    }
+    const rows = ssResItems.map((item) => '<tr>' +
+      '<td><input type="checkbox" class="ssResChk" data-tipe="' + esc(item.tipe) + '" data-regno="' + esc(item.regno) + '"></td>' +
+      '<td>' + esc(item.tipe || '') + '</td>' +
+      '<td class="mono">' + esc(item.regno || '') + '</td>' +
+      '<td class="mono">' + esc(item.rm || '') + '</td>' +
+      '<td>' + esc(item.nama || '—') + '</td>' +
+      '<td class="mono">' + esc(item.id_encounter || '—') + '</td>' +
+      '<td>' + esc(item.jumlah || '') + '</td>' +
+      '</tr>').join('');
+    $('ssResList').innerHTML = '<table><thead><tr>' +
+      '<th></th><th>Tipe</th><th>Regno</th><th>No. RM</th><th>Nama</th><th>ID Encounter</th><th>Jumlah</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+    updateSsResSelection();
+  }
+
+  async function loadSsRes() {
+    $('ssResStatus').textContent = 'Memuat resource belum terkirim…';
+    $('btnSsResLoad').disabled = true;
+    $('ssResResult').innerHTML = '';
+    try {
+      const payload = await api('satusehat/resources/unsent?' + ssResParams());
+      renderSsRes(payload);
+      $('ssResStatus').textContent = '';
+    } catch (err) {
+      $('ssResList').innerHTML = '<div class="empty">Gagal memuat: ' + esc(err.message) + '</div>';
+      $('ssResStatus').textContent = '';
+      toast('Gagal memuat resource belum terkirim: ' + err.message, 'err');
+    } finally {
+      $('btnSsResLoad').disabled = false;
+      updateSsResSelection();
+    }
+  }
+
+  function renderSsResResult(results) {
+    if (!results.length) {
+      $('ssResResult').innerHTML = '';
+      return;
+    }
+    const label = (action) => {
+      if (action === 'sent') return '<span class="ss-ready">Terkirim</span>';
+      if (action === 'warning') return '<span class="ss-ready">Peringatan</span>';
+      return '<span class="ss-bad">Gagal</span>';
+    };
+    const rows = results.map((row) => '<tr>' +
+      '<td>' + esc(row.tipe || '') + '</td>' +
+      '<td class="mono">' + esc(row.regno || '') + '</td>' +
+      '<td>' + label(row.action || '') + '</td>' +
+      '<td>' + esc(row.message || '') + '</td>' +
+      '<td>' + (row.duration_ms != null ? (row.duration_ms / 1000).toFixed(1) + ' dtk' : '') + '</td>' +
+      '</tr>').join('');
+    $('ssResResult').innerHTML = '<table><thead><tr>' +
+      '<th>Tipe</th><th>Regno</th><th>Hasil</th><th>Pesan</th><th>Durasi</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  async function resendResources(items) {
+    if (ssResBusy) return;
+    ssResBusy = true;
+    updateSsResSelection();
+    const days = parseInt($('ssResDays').value, 10) || 7;
+    const limitInput = parseInt(($('ssResLimit') || {}).value, 10);
+    const payload = {
+      days: days,
+      tipe: ($('ssResTipe') || {}).value || '',
+      jenis: ($('ssResJenis') || {}).value || '',
+      eselon: ($('ssResEselon') || {}).value || '',
+      delay_ms: 1000,
+      buat_encounter: true
+    };
+    if (Array.isArray(items) && items.length) {
+      payload.items = items;
+      payload.limit = 0;
+    } else {
+      payload.limit = isNaN(limitInput) ? 10 : Math.max(0, limitInput);
+    }
+    $('ssResStatus').textContent = 'Mengirim ulang resource ke SATUSEHAT…';
+    try {
+      const result = await api('satusehat/resources/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const s = result.summary || {};
+      $('ssResStatus').textContent = 'Selesai: terkirim ' + (s.sent || 0) + ', peringatan ' + (s.warning || 0) +
+        ', gagal ' + (s.failed || 0) + (s.deferred ? ', ditunda ' + s.deferred : '');
+      renderSsResResult(result.results || []);
+      toast('Kirim ulang Resource: ' + (s.sent || 0) + ' terkirim, ' + (s.failed || 0) + ' gagal',
+        (s.failed || 0) ? 'err' : 'ok');
+      if ((s.sent || 0) + (s.warning || 0) > 0) await loadSsRes();
+    } catch (err) {
+      $('ssResStatus').textContent = '';
+      toast('Gagal kirim ulang Resource: ' + err.message, 'err');
+    } finally {
+      ssResBusy = false;
+      updateSsResSelection();
+    }
+  }
+
+  $('btnSsResLoad').addEventListener('click', loadSsRes);
+  $('btnSsResGenerate').addEventListener('click', async () => {
+    const limit = parseInt(($('ssResLimit') || {}).value, 10);
+    if (!confirm('Generate data lokal SIMRS untuk resource belum ada?\n\nRentang: ' + $('ssResDays').value +
+      ' hari · Batas: ' + (isNaN(limit) ? 10 : limit) + ' (0 = semua)\n\nData hanya disiapkan, belum dikirim.')) return;
+    $('ssResStatus').textContent = 'Generate data lokal SIMRS…';
+    $('btnSsResGenerate').disabled = true;
+    try {
+      const result = await api('satusehat/resources/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          days: parseInt($('ssResDays').value, 10) || 7,
+          tipe: ($('ssResTipe') || {}).value || '',
+          jenis: ($('ssResJenis') || {}).value || '',
+          eselon: ($('ssResEselon') || {}).value || '',
+          limit: isNaN(limit) ? 10 : Math.max(0, limit),
+          delay_ms: 1000
+        })
+      });
+      const s = result.summary || {};
+      $('ssResStatus').textContent = 'Generate selesai: ' + (s.generated || 0) + ' disiapkan, peringatan ' +
+        (s.warning || 0) + ', gagal ' + (s.failed || 0) + (s.skipped_cooldown ? ', cooldown ' + s.skipped_cooldown : '');
+      toast('Generate data: ' + (s.generated || 0) + ' disiapkan, ' + (s.failed || 0) + ' gagal',
+        (s.failed || 0) ? 'err' : 'ok');
+      if ((s.generated || 0) > 0) await loadSsRes();
+    } catch (err) {
+      $('ssResStatus').textContent = '';
+      toast('Gagal generate data: ' + err.message, 'err');
+    } finally {
+      $('btnSsResGenerate').disabled = false;
+    }
+  });
+  $('btnSsResSendAll').addEventListener('click', () => {
+    const limit = ($('ssResLimit') || {}).value || '10';
+    if (!confirm('Kirim ulang resource belum terkirim ke SATUSEHAT?\n\nRentang: ' + $('ssResDays').value +
+      ' hari · Batas: ' + limit + ' (0 = semua)')) return;
+    resendResources([]);
+  });
+  $('btnSsResSendSelected').addEventListener('click', () => {
+    const items = Array.from($('ssResList').querySelectorAll('.ssResChk:checked')).map((el) => ({
+      tipe: el.getAttribute('data-tipe'),
+      regno: el.getAttribute('data-regno')
+    }));
+    if (items.length && confirm('Kirim ulang ' + items.length + ' resource terpilih ke SATUSEHAT?')) {
+      resendResources(items);
+    }
+  });
+  $('ssResList').addEventListener('change', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('ssResChk')) updateSsResSelection();
+  });
+
   /* ---------- hiv register ---------- */
   let hivItems = [];
   function hivAlert(message, kind) {
@@ -5697,6 +6158,47 @@ let pendingClearCallback = false;
     }
   }
 
+  function fmtAge(secs) {
+    if (secs < 60) return secs + ' dtk lalu';
+    const mins = Math.floor(secs / 60);
+    if (mins < 60) return mins + ' mnt lalu';
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return hours + ' jam lalu';
+    return Math.floor(hours / 24) + ' hari lalu';
+  }
+  async function loadIntWorkers() {
+    const el = $('intWorkers');
+    if (!el) return;
+    try {
+      const data = await api('satusehat/workers?limit=15');
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) {
+        el.innerHTML = '<div class="muted">Belum ada event worker SATUSEHAT di audit log.</div>';
+        return;
+      }
+      el.innerHTML = items.map((w) => {
+        const never = w.last_status === 'never' || !w.last_run;
+        const failed = w.last_status === 'failed';
+        const badge = never
+          ? '<span class="pt-badge warn">belum jalan</span>'
+          : (failed ? '<span class="pt-badge err">gagal</span>' : '<span class="pt-badge ok">berhasil</span>');
+        const parts = [];
+        if (w.schedule) parts.push(esc(w.schedule));
+        if (typeof w.age_secs === 'number') parts.push(esc(fmtAge(w.age_secs)));
+        const runs = Number(w.runs || 0);
+        if (runs) parts.push(esc(runs + 'x run'));
+        const meta = parts.join(' - ');
+        return '<div class="int-worker">' +
+          '<span class="int-worker-label">' + esc(w.label || w.event || '') + '</span>' +
+          badge +
+          '<span class="int-worker-meta">' + meta + '</span>' +
+        '</div>';
+      }).join('');
+    } catch (err) {
+      el.innerHTML = '<div class="muted">Gagal memuat status worker: ' + esc(err.message) + '</div>';
+    }
+  }
+
   function isIntegrationLocation() {
     return location.pathname.replace(/\/+$/, '').toLowerCase().endsWith('/integrasi-satusehat');
   }
@@ -5747,6 +6249,7 @@ let pendingClearCallback = false;
     if ($('intTabRadiologi')) $('intTabRadiologi').classList.toggle('active', integrationTab === 'radiologi');
     if ($('intTabLog')) $('intTabLog').classList.toggle('active', integrationTab === 'log');
     loadIntSummary();
+    loadIntWorkers();
     if (push) {
       const url = basePath + 'integrasi-satusehat' + integrationTabHash(integrationTab);
       history.pushState({ integration: integrationTab }, '', url);
@@ -5785,7 +6288,7 @@ let pendingClearCallback = false;
   }
   $('btnIntegration').addEventListener('click', () => openIntegrationPage('dicom'));
   $('btnIntegrationBack').addEventListener('click', closeIntegrationPage);
-  $('btnIntSummaryRefresh').addEventListener('click', loadIntSummary);
+  $('btnIntSummaryRefresh').addEventListener('click', () => { loadIntSummary(); loadIntWorkers(); });
   $('btnKfaDownload').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     if (btn.disabled) return;

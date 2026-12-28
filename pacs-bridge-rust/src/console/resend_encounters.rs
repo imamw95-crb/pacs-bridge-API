@@ -1,0 +1,158 @@
+use laravel::console::{Console, command};
+use serde_json::{Map, Value, json};
+
+use crate::pacs::audit::{self, Actor};
+use crate::pacs::satusehat::{EncounterResendService, ResendOptions, SatusehatConfig};
+
+/// Kirim ulang Encounter yang belum terkirim ke SATUSEHAT lewat bundle SIMRS
+/// (`ambil_regno_belum_terkirim` → `satusehat/encounter_bundle/{regno}`).
+#[command("pacs:resend-encounters")]
+pub async fn resend_encounters(
+    /// Rentang hari ke belakang (default dari Pengaturan, 7 hari).
+    #[arg(long)]
+    days: Option<u32>,
+    /// Tanggal awal eksplisit dd/mm/yyyy (pakai bersama --to).
+    #[arg(long)]
+    from: Option<String>,
+    /// Tanggal akhir eksplisit dd/mm/yyyy (pakai bersama --from).
+    #[arg(long)]
+    to: Option<String>,
+    /// Jenis rawat: Y = Rajal, N = Ranap (kosong = keduanya).
+    #[arg(long)]
+    jenis: Option<String>,
+    /// Penjamin: bpjs / non (kosong = semua).
+    #[arg(long)]
+    eselon: Option<String>,
+    /// Batas jumlah regno per eksekusi (0 = semua).
+    #[arg(long, default_value_t = 25)]
+    limit: usize,
+    /// Hanya tampilkan daftar, tidak mengirim ke SATUSEHAT.
+    #[arg(long)]
+    dry_run: bool,
+    /// Jeda antar kirim per regno (milidetik).
+    #[arg(long, default_value_t = 1000)]
+    delay_ms: u64,
+    /// Regno tertentu (pisahkan koma), lewati pengambilan daftar belum terkirim.
+    #[arg(long)]
+    regno: Option<String>,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let quiet = console.is_quiet();
+    let config = SatusehatConfig::load();
+    if !config.configured() {
+        if !quiet {
+            console.error(
+                "SIMRS SatuSehat belum dikonfigurasi (Pengaturan → SatuSehat: URL, username, password).",
+            );
+        }
+        return Ok(2);
+    }
+
+    let regnos = regno
+        .as_deref()
+        .map(|value| {
+            value
+                .split(',')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    let service = EncounterResendService::new(config);
+    let result = match service
+        .resend(ResendOptions {
+            days,
+            from,
+            to,
+            jenis: jenis.unwrap_or_default(),
+            eselon: eselon.unwrap_or_default(),
+            limit,
+            dry_run,
+            delay_ms: delay_ms.min(10_000),
+            regnos,
+        })
+        .await
+    {
+        Ok(result) => result,
+        Err(error) => {
+            if !quiet {
+                console.error(format!("resend-encounters gagal: {}", error.message));
+            }
+            return Ok(1);
+        }
+    };
+
+    let summary = result.get("summary").cloned().unwrap_or(json!({}));
+    let total = num(&summary, "total");
+    let skipped_cooldown = num(&summary, "skipped_cooldown");
+    let eligible = num(&summary, "eligible");
+    let selected = num(&summary, "selected");
+    let sent = num(&summary, "sent");
+    let already = num(&summary, "already");
+    let failed = num(&summary, "failed");
+    let deferred = num(&summary, "deferred");
+
+    if !quiet || sent > 0 || failed > 0 {
+        let (year, month, day, hour, minute, second) = audit::local_parts();
+        console.line(format!(
+            "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] resend-encounters: belum-terkirim={total} cooldown={skipped_cooldown} siap={eligible} dipilih={selected} terkirim={sent} sudah={already} gagal={failed} ditunda={deferred}{}",
+            if dry_run { " (dry-run)" } else { "" }
+        ));
+
+        if !quiet
+            && let Some(results) = result.get("results").and_then(|value| value.as_array())
+        {
+            for row in results {
+                let action = row.get("action").and_then(|value| value.as_str()).unwrap_or("");
+                if matches!(action, "sent" | "already" | "failed" | "dry-run") {
+                    console.line(format!(
+                        "  {action}: regno={} enc={} {}",
+                        text_of(row, "regno"),
+                        text_of(row, "encounter_id"),
+                        text_of(row, "message"),
+                    ));
+                }
+            }
+        }
+    }
+
+    let mut event = Map::new();
+    event.insert("dry_run".to_owned(), json!(dry_run));
+    for key in [
+        "total",
+        "skipped_cooldown",
+        "eligible",
+        "selected",
+        "sent",
+        "already",
+        "failed",
+        "deferred",
+    ] {
+        if let Some(value) = summary.get(key) {
+            event.insert(key.to_owned(), value.clone());
+        }
+    }
+    audit::event(
+        &Actor {
+            via: "console".to_owned(),
+            ..Actor::default()
+        },
+        "satusehat.resend_encounter",
+        Some(&event),
+    );
+
+    Ok(u8::from(failed > 0))
+}
+
+fn num(value: &Value, key: &str) -> u64 {
+    value.get(key).and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn text_of(row: &Value, key: &str) -> String {
+    row.get(key)
+        .and_then(|value| value.as_str())
+        .unwrap_or("")
+        .to_owned()
+}

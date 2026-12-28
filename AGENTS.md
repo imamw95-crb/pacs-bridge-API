@@ -152,6 +152,24 @@ plink -pw <PASS> pacs@10.4.0.10 "echo '<PASS>' | sudo -S -v && sudo tar xzf /tmp
 Deploy, rollback, cron, dan verifikasi versi: `deploy/README.md` + `docs/REF-DEPLOY.md`.
 Di Laragon: docroot → folder `public/`.
 
+### Deploy Rust (`pacs-bridge-rust`) — build DI SERVER
+
+Laptop Windows ini **tidak bisa** `docker build` (tanpa Docker/WSL) dan `cargo` MSVC gagal link
+(tanpa Windows SDK `kernel32.lib`); untuk cek lokal pakai toolchain GNU:
+`cargo +stable-x86_64-pc-windows-gnu test`. Deploy cukup satu perintah (paket → upload →
+`deploy-rust.sh` di background → poll log → verifikasi → bersih-bersih):
+
+```powershell
+powershell -File pacs-bridge-rust\deploy\deploy-from-windows.ps1 -Password <PASS>
+```
+
+Kalau menjalankan manual dengan `plink`: jangan potong keluarannya (`Select-Object -First`) dan
+jangan kirim command inline ber-quote banyak — output terputus **membunuh build di tengah**, dan
+PowerShell merusak kutip ganda. Upload skrip `.sh` lewat `pscp` lalu jalankan `sed -i 's/\r$//'`
+(CRLF dari Windows = `set: invalid option`) dan bungkus dengan `nohup … > /tmp/deploy-rust.log
+2>&1; echo "EXIT=$?" > /tmp/deploy-rust.done`. Skrip `.ps1` di repo harus **ASCII** — PowerShell
+5.1 membaca UTF-8 tanpa BOM sebagai ANSI (em dash `—` bikin parser error).
+
 ## 6. Validasi setelah perubahan
 
 1. `php -l` bersih untuk file yang diubah.
@@ -179,6 +197,7 @@ Di Laragon: docroot → folder `public/`.
 | Postman, tarikan `SANTESRV1`, callback, perintah, checklist | `docs/REF-OPERASIONAL.md` |
 | Integrasi CodeIgniter CI3/CI4 | `docs/REF-CI.md`, `integrations/codeigniter/README.md` |
 | Deploy ke `10.4.0.10` | `docs/REF-DEPLOY.md`, `deploy/README.md` |
+| Deploy Rust dari Windows (build di server, jebakan plink/CRLF) | `pacs-bridge-rust/deploy/deploy-from-windows.ps1`, `pacs-bridge-rust/README.md` §Migrasi |
 | Referensi REST API lengkap | `API.md` |
 | Temuan/quirk server PACS | `PACS-ORTHANC.md` |
 | Dokumentasi API key untuk tim SIMRS | `docs/API-KEY-SIMRS.pdf` (sumber `.html`) |
@@ -193,6 +212,7 @@ Di Laragon: docroot → folder `public/`.
 - **ZIP study CT besar** — `/studies/{key}/zip` **dialirkan** (`streamArchive()`, memori ±2 MB) dan `/zip-jpg` memakai `set_time_limit(0)`; jangan kembalikan ke `archiveStudy()`/`respondBinary()` (arsip CT >100 MB → `memory_limit` 128 MB habis, ZIP JPG >30 detik → fatal).
 - **Semua fitur = REST API** — dashboard `api()` + sesi, SIMRS `BridgeApiClient` + `X-API-Key`; worker cron pakai SDK langsung (jangan bikin endpoint baru).
 - **Verifikasi live** — versi dari `<meta name="bridge-version">` di `/dashboard`; `/audit` tanpa sesi harus `401 UNAUTHORIZED`.
+- **Deploy Rust jangan dipotong** — build `docker build` berjalan di server; menjalankan `plink` lalu memotong output (`Select-Object -First`) atau membiarkan sesi timeout akan membunuh build. Jalankan background + poll `/tmp/deploy-rust.done` (helper: `pacs-bridge-rust/deploy/deploy-from-windows.ps1`).
 - **Prioritas config** — env `PACS_*` > `setting.txt` > `data/settings.json`; cek nilai efektif dengan `Config::load()`.
 - **Dokumentasi ikut berubah** — fitur baru → `README.md` §Fitur + `API.md`/`docs/REF-API.md`; `API-KEY-SIMRS.html` berubah → cetak ulang PDF.
 - **Data uji wajib bersih** — order/user/draf expertise uji dihapus; kalau user minta "nanti", catat di jawaban akhir.

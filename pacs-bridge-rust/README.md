@@ -103,14 +103,17 @@ mencari, atau tab browser tidak aktif — posisi baca dan filter pengguna tidak 
 
 Mengirim study Orthanc ke **DICOM Router Kemenkes** (modality `DCMROUTER`, `10.4.0.10:11112`)
 untuk pasien yang encounter-nya sudah **terkirim** ke SatuSehat. Data diambil dari halaman
-monitoring SIMRS (`/simrs/index.php/satusehat/listener_monitoring_data/`, login form
-`/simrs/index.php/home/do_login`), bukan dari API SatuSehat langsung — router Kemenkes yang
-mengunggah DICOM/ImagingStudy.
+monitoring SIMRS V2 `it#satu_sehat/interoperabilitas/monitoring`
+(`/simrs/index.php/satu_sehat/interoperabilitas/ambil_dt_monitoring`, 17 kolom, "Tanggal Reg."
+berisi jam `dd/mm/yyyy HH:MM`; fallback `/simrs/index.php/satusehat/listener_monitoring_data/`
+bila rute V2 belum ada; login form `/simrs/index.php/home/do_login`), bukan dari API SatuSehat
+langsung — router Kemenkes yang mengunggah DICOM/ImagingStudy.
 
 Alur:
 
-1. Login ke SIMRS lalu tarik baris monitoring status `Terkirim` (punya `id_encounter`) untuk
-   **Rajal + Ranap**, rentang hari ke belakang (default 7 hari).
+1. Login ke SIMRS lalu tarik semua halaman monitoring status `Terkirim` (punya `id_encounter`)
+   untuk **Rajal + Ranap** (100 baris/halaman, offset maju per baris mentah), rentang hari ke
+   belakang (default 7 hari); jam pada Tanggal Reg. dipotong sehingga tanggal tetap `dd/mm/yyyy`.
 2. Cocokkan ke study Orthanc: `PatientID` = **No. RM** dan `StudyDate` = **tanggal registrasi**
    (`dd/mm/yyyy` → `yyyymmdd`).
 3. Study tanpa `AccessionNumber` dilewati (router memakai AccessionNumber untuk mencari
@@ -139,6 +142,73 @@ REST (hanya sesi login manager):
 |---|---|---|
 | `GET` | `/satusehat/candidates?days=7` | encounter terkirim + study yang cocok (status siap/terkirim/dilewati) |
 | `POST` | `/satusehat/send` | kirim study (`study_ids` opsional, `dry_run`, `limit`, `timeout`) |
+| `GET` | `/satusehat/encounters/unsent?days=7&jenis=&eselon=` | kunjungan SIMRS belum punya ID Encounter (sumber tombol Kirim Ulang Monitoring V2) |
+| `POST` | `/satusehat/encounters/resend` | kirim ulang Encounter via bundle SIMRS (`regnos` opsional, `days`/`from`+`to`, `jenis`, `eselon`, `limit`, `delay_ms`, `dry_run`) |
+| `GET` | `/satusehat/resources/unsent?days=7&jenis=&eselon=&tipe=` | kunjungan dengan resource belum terkirim/gagal per tab resource Monitoring V2 |
+| `POST` | `/satusehat/resources/resend` | kirim ulang resource (`items` opsional, `tipe`, `days`/`from`+`to`, `jenis`, `eselon`, `limit`, `delay_ms`, `dry_run`, `buat_encounter`) |
+| `POST` | `/satusehat/resources/generate` | tombol **Generate Data**: siapkan baris lokal `tra_*_satusehat` (`tipe`, `mode`=baru/semua, `days`/`from`+`to`, `jenis`, `eselon`, `limit`, `delay_ms`, `dry_run`) |
+
+**Kirim ulang Encounter belum terkirim** (kadang job SIMRS tidak mengirim ke SATUSEHAT):
+bridge memakai mekanisme resmi SIMRS yang sama dengan tombol **Kirim Ulang** di halaman
+Monitoring V2 — `POST /simrs/index.php/satu_sehat/interoperabilitas/ambil_regno_belum_terkirim`
+(daftar regno) lalu `POST /simrs/index.php/satusehat/encounter_bundle/{regno}` per kunjungan
+(SIMRS menyusun bundle Encounter+diagnosa+tindakan+lab+radiologi lalu mengirim ke SATUSEHAT,
+timeout 180 dtk per regno, jeda default 1 dtk, batas default 25/eksekusi). Hasil
+`Bundle` `transaction-response` = terkirim (ID Encounter di `entry[].response.resourceID`),
+array `[kode, judul, pesan]`/`OperationOutcome` = gagal, "sudah selesai" = sudah terkirim
+sebelumnya. Tersedia di dashboard (Integrasi SatuSehat → DICOM Router → kartu **Kirim Ulang
+Encounter**), CLI `pacs:resend-encounters [--days 7] [--from dd/mm/yyyy --to dd/mm/yyyy]
+[--jenis Y|N] [--eselon bpjs|non] [--limit 25] [--delay-ms 1000] [--regno A,B] [--dry-run]`,
+dan REST. Audit: `satusehat.resend_encounter`.
+
+**Jendela tanggal kirim ulang (Encounter, Resource, Generate)**: tanpa `--from/--to` rentangnya
+`--days N` hari penuh yang **sudah lewat** dan berakhir **kemarin** (`--days 7` = H-7 s.d. H-1) —
+kunjungan **hari H tidak dikirim** karena data kunjungan yang masih berjalan (status/period,
+diagnosa, obat) belum lengkap dan bundle-nya ditolak SATUSEHAT; minimal data 24 jam sebelumnya
+yang diproses. Rentang eksplisit `--from ... --to ...` dan pilihan manual (`--regno`/`items`)
+tetap boleh menyertakan hari ini.
+
+**Kirim ulang semua resource (tab Monitoring V2)**: selain Encounter, halaman Monitoring V2
+punya 12 tab resource — Encounter, Condition, Observation, Procedure, AllergyIntolerance,
+ServiceRequest, Specimen, ImagingStudy, Composition, NutritionOrder, Immunization, dan Obat
+(Medication/MedicationRequest/QuestionnaireResponse/MedicationDispense). Bridge memakai
+endpoint SIMRS yang sama: `POST /simrs/index.php/satu_sehat/interoperabilitas/ambil_kunjungan_kirim_ulang`
+(`tipe`, `tgl_awal`, `tgl_akhir`, `jenis`, `eselon`) → per kunjungan
+`POST /satusehat/kirim_encounter/{regno}` bila `id_encounter` kosong (gagal = langkah resource
+dihentikan), lalu `POST /satusehat/kirim_resource/{regno}/{tipe}` atau
+`POST /satusehat/kirim_obat/{regno}` untuk tab Obat. Respons legacy `[kode, judul, pesan,
+catatan[]]`: `200` = terkirim, judul `Peringatan` = tidak fatal (`warning`), lainnya gagal.
+Tersedia di dashboard (kartu **Kirim Ulang Resource**), CLI
+`pacs:resend-resources [--days 7] [--tipe Condition|Obat|...] [--limit 25] [--delay-ms 1000]
+[--regno A,B --tipe X] [--buat-encounter] [--dry-run]`, dan REST. Eksekusi otomatis (cron)
+hanya mengirim resource untuk kunjungan yang `id_encounter`-nya sudah ada — kunjungan yang
+Encounter-nya belum terkirim dilewati (`deferred_no_encounter`) dan ditangani
+`pacs:resend-encounters` (bundle), jadi satu regno tidak dikirim dua jalur. Pilihan manual
+(`items`/`--regno`/`--buat-encounter`/dashboard) tetap memakai alur halaman Monitoring V2
+(`kirim_encounter` dulu bila perlu). Antrian diambil bergiliran antar tipe (bukan per tipe
+berurutan) dan baris yang Encounter-nya sudah ada didahulukan. Anti-loop: state
+`data/resend-resources-state.json` per `TIPE|REGNO` (+ kunci `ENC|REGNO` bila langkah
+Encounter gagal, sehingga semua tipe untuk regno itu ikut cooldown) memakai backoff yang sama
+dengan resend Encounter; regno yang sedang cooldown di state resend Encounter juga dilewati.
+Audit: `satusehat.resend_resource`.
+
+**Generate Data (tab resource Monitoring V2)**: tombol **Generate Data** di halaman itu hanya
+menyiapkan baris lokal `tra_*_satusehat` (tanpa kirim) supaya bisa dikirim ulang. Bridge
+memakai endpoint yang sama: `POST /simrs/index.php/satu_sehat/interoperabilitas/ambil_kunjungan_generate`
+(`tipe`, `tgl_awal`, `tgl_akhir`, `jenis`, `eselon`, `mode`=`baru`|`semua`) → per kunjungan
+`POST /satusehat/generate_encounter_lokal/{regno}` (Encounter),
+`POST /satusehat/kirim_obat/{regno}/simpan` (Obat), atau
+`POST /satusehat/generate_resource/{regno}/{tipe}`. Tiga tab — **ImagingStudy, NutritionOrder,
+Immunization** — tidak punya Generate Data di SIMRS (`generate_resource` membalas "Tipe resource
+tidak dikenal"); ketiganya disiapkan worker masing-masing (`pacs:sync-radiologi`,
+`pacs:sync-gizi`, `pacs:sync-immunization`), jadi worker generate melewatinya (9 tab supaya).
+Tersedia di dashboard (tombol
+**⚙ Generate data** di kartu Kirim Ulang Resource), CLI
+`pacs:generate-resources [--days 7] [--tipe Condition|Obat|...] [--mode baru|semua]
+[--limit 25] [--delay-ms 1000] [--regno A,B --tipe X] [--dry-run]`, dan REST. Cron menit
+`:12,:27,:42,:57` (setelah `pacs:resend-resources`), anti-loop di
+`data/generate-resources-state.json` (kunci `TIPE|REGNO`, backoff sama), antrian bergiliran
+antar tipe. Audit: `satusehat.generate_resource`.
 
 Tombol **Integrasi SatuSehat** di header dashboard membuka halaman terpisah
 `/integrasi-satusehat` (hanya manager) dengan tab **DICOM Router** dan **Prognas TB**.
@@ -150,7 +220,8 @@ Modul register pasien TB + integrasi **EpisodeOfCare** SATUSEHAT di halaman
 `data/prognas-tb.json` (tidak ikut repo); tidak memerlukan akses database SIMRS:
 
 - **Encounter & IHS ID** diambil dari endpoint monitoring SIMRS yang sama dengan halaman
-  `it#satusehat/monitoring_data` (`home/do_login` + `satusehat/listener_monitoring_data/`)
+  `it#satu_sehat/interoperabilitas/monitoring` (`home/do_login` +
+  `satu_sehat/interoperabilitas/ambil_dt_monitoring`, fallback `satusehat/listener_monitoring_data/`)
   berdasarkan No. RM / Regno / tanggal registrasi.
 - **Condition ICD-10 TB (A15–A19)** dicari di SATUSEHAT lewat
   `GET /fhir-r4/v1/Condition?encounter=Encounter/{id}` (fallback `subject=Patient/{ihs}`).
@@ -418,19 +489,37 @@ sync berikutnya memakai `PUT`.
   nama obat SIMRS/E-Resume/RM Digital dengan master lokal tanpa panggil API per obat.
   Bisa juga via console `pacs:kfa-download`. Resolve KFA otomatis memakai master lokal
   lebih dulu bila tersedia, lalu fallback ke API KFA.
-- **Otomatis**: cron `/etc/cron.d/pacs-satusehat` saat ini hanya menjalankan
-  `pacs:send-satusehat` (DICOM Router/ImagingStudy) tiap 15 menit dan `pacs:sync-radiologi`
-  (ServiceRequest, prasyarat ImagingStudy) tiap jam menit `:35`. Worker resource lain
-  (`pacs:sync-e-resume`, `pacs:sync-prognas-tb`, `pacs:sync-immunization`,
-  `pacs:sync-medication`, `pacs:sync-hiv`, `pacs:sync-gizi`) **dinonaktifkan** di cron;
-  aktifkan kembali dengan meng-uncomment barisnya. Semua worker resource memakai **satu
-  flock global** (`/tmp/pacs-satusehat-worker.lock`) sehingga berjalan berurutan, bukan
-  paralel.
+- **Otomatis**: cron `/etc/cron.d/pacs-satusehat` menjalankan semua worker —
+  `pacs:send-satusehat` (DICOM Router/ImagingStudy) tiap 15 menit,
+  `pacs:resend-encounters` (Kirim Ulang Encounter belum terkirim dari monitoring V2) tiap 15
+  menit menit `:02,:17,:32,:47`, `pacs:resend-resources` (tab resource Monitoring V2) menit
+  `:07,:22,:37,:52`, dan `pacs:generate-resources` (tombol **Generate Data**) menit
+  `:12,:27,:42,:57` (ketiganya `--days 7 --limit 25 --delay-ms 1000`, rentang berakhir kemarin
+  — hari H tidak dikirim) dijalankan lebih dulu
+  sebelum worker resource, dan per jam:
+  `pacs:sync-e-resume` (`:05`), `pacs:sync-prognas-tb` (`:10`), `pacs:sync-immunization`
+  (`:15`), `pacs:sync-medication` (`:20`), `pacs:sync-hiv` (`:25`), `pacs:sync-gizi` (`:30`),
+  `pacs:sync-radiologi` (`:35`); plus `pacs:sync-prognas-tb` harian 02:00
+  (`/etc/cron.d/pacs-prognas`). Semua worker resource memakai **satu flock global**
+  (`/tmp/pacs-satusehat-worker.lock`, `-w 1800`) sehingga berjalan berurutan, bukan paralel,
+  dan dibatasi `--limit` per eksekusi.
+- **Anti-loop Kirim Ulang Encounter**: hasil tiap regno disimpan di
+  `data/resend-encounters-state.json`; regno yang baru gagal dilewati daftar otomatis
+  (`skipped_cooldown`) dengan backoff — gagal sistem (token/timeout) 15 menit naik linier
+  maks 2 jam, gagal data (ditolak SATUSEHAT, mis. `Patient.address`/`Encounter.diagnosis`
+  kosong) 6 jam naik 2x tiap percobaan maks 7 hari, sudah terkirim 24 jam — sehingga tiap
+  eksekusi maju ke regno berikutnya dan tidak berputar pada regno bermasalah.
+  `--regno`/`regnos` manual melewati cooldown. Ringkasan `resend`: `total`,
+  `skipped_cooldown`, `eligible`, `selected`, `sent`, `already`, `failed`, `deferred`.
 - **Rate limit/429**: request ke `api-satusehat.kemkes.go.id` di-throttle otomatis minimal
   1 request/detik per proses (`PACS_SATUSEHAT_MIN_INTERVAL_MS`, default `1000`) dan HTTP 429
   di-retry otomatis hingga 3x dengan jeda 60 detik (`PACS_SATUSEHAT_429_RETRIES`,
   `PACS_SATUSEHAT_429_BACKOFF_SECS`). Jalankan worker massal satu per satu agar tidak
   menembus kuota SATUSEHAT.
+- **Proteksi SIMRS**: semua request ke SIMRS diberi jarak minimum
+  `PACS_SIMRS_MIN_INTERVAL_MS` (default `300` ms; `0` = tanpa jeda) memakai slot lintas
+  proses `/opt/pacs-bridge/data/simrs-request.slot` + `flock`, jadi worker cron, dashboard,
+  dan `pacs:resend-encounters` yang berjalan bersamaan tetap berjarak (maks ±3 req/detik).
 - **Cache SIMRS per proses worker**: cookie login SIMRS di-cache
   `PACS_SIMRS_SESSION_TTL_SECS` (default `180`) dan hasil query monitoring DataTables
   di-cache `PACS_SIMRS_MONITORING_TTL_SECS` (default `60`) untuk `simrs_find_encounter`;
@@ -496,7 +585,7 @@ dan diagram [docs/satusehat-flow.svg](docs/satusehat-flow.svg).
 | Peran / jalur | Kirim SatuSehat | Baca ringkasan/log |
 |---|---|---|
 | Manager (`admin`, sesi login) | ✅ `POST /satusehat/send`, semua tab & endpoint sync per resource (`require_admin`) | ✅ |
-| Operator (sesi login) | ❌ `403`; menu Integrasi SatuSehat tidak tampil | ✅ `/satusehat/summary`, `/satusehat/log`, `/satusehat/log/errors` (`require_staff`) |
+| Operator (sesi login) | ❌ `403`; menu Integrasi SatuSehat tidak tampil | ✅ `/satusehat/summary`, `/satusehat/log`, `/satusehat/log/errors`, `/satusehat/workers` (`require_staff`) |
 | Perawat (sesi login) | ❌ | ❌ (hanya hasil USG) |
 | `X-API-Key` (SIMRS/MCP) | ❌ (`require_admin` khusus sesi manager) | ✅ endpoint `require_staff` |
 | Cron / console (`pacs:*`) | ✅ `pacs:send-satusehat`, `pacs:sync-*` (audit `via=console`) | — |
@@ -531,6 +620,17 @@ status di `data/*.json`; worker cron berbagi flock global `/tmp/pacs-satusehat-w
   dikelompokkan per pola pesan (UUID/tanggal/angka panjang/isi tanda kutip jadi placeholder
   `<uuid>`/`<date>`/`<n>`/`<str>`), berisi `count`, `records`, `http_status`, `last_seen`,
   `cause`, `hint`, `pattern`, `example`, `samples` (3 record contoh). Urut jumlah terbanyak.
+- **Status worker**: `GET /satusehat/workers?limit=15` (max 50) — selalu menampilkan **semua
+  worker cron yang dikenal** (`satusehat.send`, `e_resume.auto_sync`, `prognas_tb.auto_sync`,
+  `immunization.auto_sync`, `medication.auto_sync`, `hiv.auto_sync`, `gizi.auto_sync`,
+  `radiologi.auto_sync`) plus event lain yang tercatat (mis. `kfa.download`): label ramah,
+  `schedule`, `last_run`, `last_status` (`success`/`failed`/`never` bila belum pernah jalan),
+  jumlah `runs`, dan `age_secs`. Audit dibaca tanpa memuat event `request` (termasuk
+  `audit.log.1`) sehingga status tidak tenggelam oleh log request dashboard; worker yang belum
+  pernah jalan / paling lama tidak jalan didulukan. Ditampilkan sebagai blok
+  **Status Worker Cron** di ringkasan halaman Integrasi SatuSehat (badge berhasil/gagal/belum
+  jalan + jadwal + "X jam lalu" + jumlah run) — contoh kasus nyata: queue radiologi tersangkut
+  terlihat dari worker yang statusnya `failed` lama tidak berubah.
 - **Pencarian**: `GET /satusehat/log?q=` mencocokkan RM/regno/nama/detail/pesan/UUID (semua kata
   harus cocok). Ketiga endpoint log/summary boleh diakses **sesi manager/operator atau
   `X-API-Key`** (`require_staff`, dipakai MCP `pacs-satusehat-log`); menu
@@ -637,7 +737,15 @@ Yang berubah saat cutover:
 | Cron worker | `docker exec … php tools/*.php` | `docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:*` |
 | Image rollback | `pacs-bridge:1` (tetap disimpan) | `pacs-bridge-rust:1` |
 
-Langkah (dari Windows, password tidak disimpan di repo):
+Langkah (dari Windows, password tidak disimpan di repo). Cara termudah — satu perintah,
+build Docker dilakukan **di server** (laptop Windows ini tidak punya Docker/WSL), deploy jalan
+di background + log `/tmp/deploy-rust.log`, lalu dipoll & diverifikasi otomatis:
+
+```powershell
+powershell -File pacs-bridge-rust\deploy\deploy-from-windows.ps1 -Password <PASS>
+```
+
+Kalau perlu manual:
 
 ```powershell
 tar -czf $env:TEMP\pacs-bridge-rust.tar.gz -C C:\laragon\www\PACSPROJEC `

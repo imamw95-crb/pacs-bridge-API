@@ -21,6 +21,37 @@ const DEFAULT_DAYS: u32 = 7;
 const PAGE_SIZE: usize = 1000;
 const SIMRS_TIMEOUT: u64 = 30;
 const SATUSEHAT_API_BASE: &str = "https://api-satusehat.kemkes.go.id";
+/// Monitoring SATUSEHAT SIMRS V2 (`it#satu_sehat/interoperabilitas/monitoring`).
+const SIMRS_MONITORING_PATH: &str = "/satu_sehat/interoperabilitas/ambil_dt_monitoring";
+/// Monitoring lama (`it#satusehat/monitoring_data`) — fallback bila rute V2 belum ada.
+const SIMRS_MONITORING_PATH_V1: &str = "/satusehat/listener_monitoring_data/";
+/// Kolom `aaData` V2 (17) / V1 (15); V2 menambah "Tanggal Pulang" setelah "Tanggal Reg.".
+const SIMRS_MONITORING_COLUMNS: usize = 17;
+const SIMRS_MONITORING_COLUMNS_V1: usize = 15;
+/// Server monitoring membatasi `iDisplayLength` maksimal 100 baris per halaman.
+const MONITORING_PAGE_SIZE: usize = 100;
+const MONITORING_MAX_PAGES: u32 = 500;
+/// Jarak minimum antar request ke SIMRS (default 300 ms) agar server SIMRS tidak terbebani;
+/// override `PACS_SIMRS_MIN_INTERVAL_MS` (0 = tanpa jeda).
+const DEFAULT_SIMRS_MIN_INTERVAL_MS: u64 = 300;
+/// "Kirim Ulang" SATUSEHAT SIMRS: daftar regno belum punya ID Encounter, lalu bundle per regno
+/// (sama dengan tombol Kirim Ulang di halaman Monitoring V2).
+const SIMRS_UNSENT_PATH: &str = "/satu_sehat/interoperabilitas/ambil_regno_belum_terkirim";
+const SIMRS_ENCOUNTER_BUNDLE_PATH: &str = "/satusehat/encounter_bundle/";
+/// Daftar kunjungan dengan resource belum terkirim/gagal per tipe (tab resource Monitoring V2).
+const SIMRS_RESOURCE_UNSENT_PATH: &str = "/satu_sehat/interoperabilitas/ambil_kunjungan_kirim_ulang";
+/// Endpoint kirim per kunjungan (controller legacy `satusehat`).
+const SIMRS_KIRIM_ENCOUNTER_PATH: &str = "/satusehat/kirim_encounter/";
+const SIMRS_KIRIM_RESOURCE_PATH: &str = "/satusehat/kirim_resource/";
+const SIMRS_KIRIM_OBAT_PATH: &str = "/satusehat/kirim_obat/";
+/// Tombol **Generate Data** di tab resource Monitoring V2: daftar kunjungan yang belum punya
+/// baris lokal (`ambil_kunjungan_generate`), lalu generate per kunjungan tanpa kirim.
+const SIMRS_GENERATE_UNSENT_PATH: &str = "/satu_sehat/interoperabilitas/ambil_kunjungan_generate";
+const SIMRS_GENERATE_ENCOUNTER_PATH: &str = "/satusehat/generate_encounter_lokal/";
+const SIMRS_GENERATE_RESOURCE_PATH: &str = "/satusehat/generate_resource/";
+/// Susun bundle + kirim ke SATUSEHAT bisa lama (halaman SIMRS memakai timeout 180 dtk per regno).
+const RESEND_TIMEOUT: u64 = 180;
+const DEFAULT_RESEND_DELAY_MS: u64 = 1000;
 
 /// Konfigurasi integrasi SatuSehat (SIMRS monitoring + DICOM Router Kemenkes).
 #[derive(Debug, Clone)]
@@ -251,7 +282,9 @@ pub struct SimrsRow {
 }
 
 impl SimrsRow {
-    fn from_value(row: &Value) -> Option<Self> {
+    /// Baris tabel monitoring SIMRS V2 (17 kolom, "Tanggal Reg." berisi jam) atau V1 (15 kolom),
+    /// tanpa mensyaratkan ID Encounter (dipakai juga untuk baris "Belum Terkirim").
+    fn parse(row: &Value) -> Option<Self> {
         let cells = row.as_array()?;
         let cell = |index: usize| -> String {
             cells
@@ -261,25 +294,36 @@ impl SimrsRow {
                 .trim()
                 .to_owned()
         };
-
-        let id_encounter = cell(10);
-        if id_encounter.is_empty() || id_encounter.eq_ignore_ascii_case("null") {
-            // Hanya baris yang sudah punya ID Encounter (status "Terkirim") yang dipakai.
-            return None;
-        }
+        // V2 menambah kolom "Tanggal Pulang" (indeks 5) sehingga kolom sesudahnya bergeser 1.
+        let v2 = cells.len() >= SIMRS_MONITORING_COLUMNS;
+        let index = |v2_index: usize, v1_index: usize| if v2 { v2_index } else { v1_index };
 
         Some(Self {
             rm: cell(1),
             regno: cell(2),
             nama: cell(3),
-            tanggal_reg: cell(4),
-            dpjp: cell(5),
-            patient_ihs: cell(8),
-            id_encounter,
-            class: cell(12),
-            status: cell(13),
+            tanggal_reg: date_only(&cell(4)),
+            dpjp: cell(index(6, 5)),
+            patient_ihs: cell(index(9, 8)),
+            id_encounter: cell(index(11, 10)),
+            class: cell(index(13, 12)),
+            status: cell(index(14, 13)),
         })
     }
+
+    /// Baris monitoring yang sudah punya ID Encounter (status "Terkirim").
+    fn from_value(row: &Value) -> Option<Self> {
+        let parsed = Self::parse(row)?;
+        if parsed.id_encounter.is_empty() || parsed.id_encounter.eq_ignore_ascii_case("null") {
+            return None;
+        }
+        Some(parsed)
+    }
+}
+
+/// Ambil bagian tanggal saja dari "dd/mm/yyyy" atau "dd/mm/yyyy HH:MM" (monitoring V2).
+fn date_only(value: &str) -> String {
+    value.split_whitespace().next().unwrap_or("").to_owned()
 }
 
 /// Satu baris obat dari E-Resume SIMRS (`e_rekammedik/loadlistobat_resume`).
@@ -623,6 +667,1435 @@ impl Default for SendOptions {
             timeout: 120,
             study_ids: Vec::new(),
         }
+    }
+}
+
+/// Opsi "Kirim Ulang" Encounter belum terkirim ke SATUSEHAT (bundle SIMRS).
+#[derive(Debug, Clone)]
+pub struct ResendOptions {
+    pub days: Option<u32>,
+    /// Window eksplisit `dd/mm/yyyy` (bila diisi, menggantikan `days`; `from` & `to` wajib berpasangan).
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// `Y` = Rajal, `N` = Ranap, kosong = keduanya.
+    pub jenis: String,
+    /// Kosong = semua, `bpjs`, `non`.
+    pub eselon: String,
+    /// Batas jumlah regno yang dikirim per eksekusi (0 = semua).
+    pub limit: usize,
+    pub dry_run: bool,
+    pub delay_ms: u64,
+    /// Bila diisi, regno ini langsung dikirim tanpa mengambil daftar belum terkirim.
+    pub regnos: Vec<String>,
+}
+
+impl Default for ResendOptions {
+    fn default() -> Self {
+        Self {
+            days: None,
+            from: None,
+            to: None,
+            jenis: String::new(),
+            eselon: String::new(),
+            limit: 25,
+            dry_run: false,
+            delay_ms: DEFAULT_RESEND_DELAY_MS,
+            regnos: Vec::new(),
+        }
+    }
+}
+
+/// Hasil satu panggilan `satusehat/encounter_bundle/{regno}`.
+#[derive(Debug, Clone)]
+struct ResendOutcome {
+    /// `sent` | `already` | `failed`
+    action: &'static str,
+    /// Gagal karena koneksi/token/server (boleh diulang nanti), bukan karena data kunjungan.
+    system: bool,
+    encounter_id: String,
+    message: String,
+}
+
+impl ResendOutcome {
+    fn failed(system: bool, message: impl Into<String>) -> Self {
+        Self {
+            action: "failed",
+            system,
+            encounter_id: String::new(),
+            message: message.into(),
+        }
+    }
+}
+
+/// Cooldown anti-loop `pacs:resend-encounters` (detik sejak percobaan terakhir): regno yang
+/// baru gagal / sudah diproses tidak diambil lagi sebelum cooldown lewat, sehingga worker
+/// cron tidak berputar pada regno yang sama tiap eksekusi.
+const RESEND_RETRY_SYSTEM_SECS: u64 = 15 * 60;
+const RESEND_RETRY_SYSTEM_MAX_SECS: u64 = 2 * 3600;
+const RESEND_RETRY_FAILED_SECS: u64 = 6 * 3600;
+const RESEND_RETRY_FAILED_MAX_SECS: u64 = 7 * 24 * 3600;
+const RESEND_RETRY_ALREADY_SECS: u64 = 24 * 3600;
+const RESEND_STATE_MAX_AGE_SECS: u64 = 14 * 24 * 3600;
+
+fn read_state_records(path: &std::path::Path) -> Map<String, Value> {
+    let Some(raw) = std::fs::read_to_string(path).ok() else {
+        return Map::new();
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&raw) else {
+        return Map::new();
+    };
+    match value {
+        Value::Object(map) => match map.get("records") {
+            Some(Value::Object(records)) => records.clone(),
+            _ => Map::new(),
+        },
+        _ => Map::new(),
+    }
+}
+
+fn save_state_records(
+    path: &std::path::Path,
+    records: &Map<String, Value>,
+    label: &str,
+) -> Result<(), BridgeError> {
+    paths::ensure_parent(path);
+    let payload = json!({
+        "updated_at": audit::now_rfc3339(),
+        "records": Value::Object(records.clone()),
+    });
+    let json = serde_json::to_string_pretty(&payload).map_err(|error| {
+        BridgeError::internal(format!("Gagal encode state {label}: {error}"))
+    })?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, format!("{json}\n")).map_err(|_| {
+        BridgeError::internal(format!(
+            "Tidak bisa menulis state {label} (cek izin folder data/)"
+        ))
+    })?;
+    if std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(path);
+        std::fs::rename(&tmp, path)
+            .map_err(|_| BridgeError::internal(format!("Tidak bisa menyimpan state {label}")))?;
+    }
+    Ok(())
+}
+
+fn read_resend_state() -> Map<String, Value> {
+    read_state_records(&paths::resend_encounter_state_file())
+}
+
+fn save_resend_state(records: &Map<String, Value>) -> Result<(), BridgeError> {
+    save_state_records(
+        &paths::resend_encounter_state_file(),
+        records,
+        "kirim ulang Encounter",
+    )
+}
+
+fn read_resource_resend_state() -> Map<String, Value> {
+    read_state_records(&paths::resend_resource_state_file())
+}
+
+fn save_resource_resend_state(records: &Map<String, Value>) -> Result<(), BridgeError> {
+    save_state_records(
+        &paths::resend_resource_state_file(),
+        records,
+        "kirim ulang resource",
+    )
+}
+
+fn read_generate_resource_state() -> Map<String, Value> {
+    read_state_records(&paths::generate_resource_state_file())
+}
+
+fn save_generate_resource_state(records: &Map<String, Value>) -> Result<(), BridgeError> {
+    save_state_records(
+        &paths::generate_resource_state_file(),
+        records,
+        "generate resource",
+    )
+}
+
+fn resend_cooldown_secs(entry: &Value) -> u64 {
+    let action = text_of_map(Some(entry), "action");
+    let system = entry.get("system").map(is_truthy).unwrap_or(false);
+    let attempts = entry
+        .get("attempts")
+        .and_then(value_u64)
+        .unwrap_or(1)
+        .max(1);
+    match action.as_str() {
+        // 15 menit, 30, 45, ... maks 2 jam.
+        "failed" if system => (RESEND_RETRY_SYSTEM_SECS * attempts).min(RESEND_RETRY_SYSTEM_MAX_SECS),
+        // Backoff eksponensial 6 jam, 12, 24, 48, 96 ... maks 7 hari: regno yang datanya
+        // ditolak SATUSEHAT tidak diulang terus-menerus pada tiap eksekusi.
+        "failed" => {
+            let shift = attempts.saturating_sub(1).min(6);
+            RESEND_RETRY_FAILED_SECS
+                .saturating_mul(1u64 << shift)
+                .min(RESEND_RETRY_FAILED_MAX_SECS)
+        }
+        "already" | "sent" | "warning" => RESEND_RETRY_ALREADY_SECS,
+        _ => RESEND_RETRY_FAILED_SECS,
+    }
+}
+
+/// `true` bila regno baru diproses dan masih dalam masa cooldown (jangan diambil lagi).
+fn resend_in_cooldown(entry: Option<&Value>, now: u64) -> bool {
+    let Some(entry) = entry else {
+        return false;
+    };
+    let last = entry.get("last_attempt").and_then(value_u64).unwrap_or(0);
+    last > 0 && now.saturating_sub(last) < resend_cooldown_secs(entry)
+}
+
+/// Simpan hasil satu run ke state + buang entri yang lebih tua dari `RESEND_STATE_MAX_AGE_SECS`.
+fn remember_resend_results(state: &mut Map<String, Value>, results: &[Value], now: u64) {
+    for row in results {
+        let regno = row
+            .get("regno")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_uppercase();
+        let action = row.get("action").and_then(Value::as_str).unwrap_or("");
+        if regno.is_empty() || action == "dry-run" {
+            continue;
+        }
+        let attempts = state
+            .get(&regno)
+            .and_then(|entry| entry.get("attempts"))
+            .and_then(value_u64)
+            .unwrap_or(0)
+            + 1;
+        let mut entry = Map::new();
+        entry.insert("attempts".to_owned(), json!(attempts));
+        entry.insert("last_attempt".to_owned(), json!(now));
+        entry.insert("action".to_owned(), json!(action));
+        entry.insert(
+            "system".to_owned(),
+            json!(row.get("system").and_then(Value::as_bool).unwrap_or(false)),
+        );
+        entry.insert(
+            "message".to_owned(),
+            json!(row.get("message").and_then(Value::as_str).unwrap_or("")),
+        );
+        state.insert(regno, Value::Object(entry));
+    }
+    state.retain(|_, entry| {
+        let last = entry.get("last_attempt").and_then(value_u64).unwrap_or(0);
+        now.saturating_sub(last) <= RESEND_STATE_MAX_AGE_SECS
+    });
+}
+
+/// Kunci state kirim ulang resource: `TIPE|REGNO` huruf besar (dipakai saat simpan & lookup).
+fn resource_state_key(tipe: &str, regno: &str) -> String {
+    format!(
+        "{}|{}",
+        tipe.trim().to_uppercase(),
+        regno.trim().to_uppercase()
+    )
+}
+
+/// Simpan hasil kirim ulang resource per `TIPE|REGNO`; bila langkah Encounter gagal, simpan
+/// juga `ENC|REGNO` agar semua tipe untuk regno itu ikut cooldown.
+fn remember_resource_results(state: &mut Map<String, Value>, results: &[Value], now: u64) {
+    let attempts_of = |state: &Map<String, Value>, key: &str| -> u64 {
+        state
+            .get(key)
+            .and_then(|entry| entry.get("attempts"))
+            .and_then(value_u64)
+            .unwrap_or(0)
+            + 1
+    };
+    for row in results {
+        let action = row.get("action").and_then(Value::as_str).unwrap_or("");
+        if action == "dry-run" {
+            continue;
+        }
+        let tipe = row.get("tipe").and_then(Value::as_str).unwrap_or("").trim();
+        let regno = row.get("regno").and_then(Value::as_str).unwrap_or("").trim();
+        if tipe.is_empty() || regno.is_empty() {
+            continue;
+        }
+        let regno = regno.to_uppercase();
+        let system = row.get("system").and_then(Value::as_bool).unwrap_or(false);
+        let message = row.get("message").and_then(Value::as_str).unwrap_or("");
+        let step = row.get("step").and_then(Value::as_str).unwrap_or("");
+        let key = resource_state_key(tipe, &regno);
+        let attempts = attempts_of(state, &key);
+        let mut entry = Map::new();
+        entry.insert("attempts".to_owned(), json!(attempts));
+        entry.insert("last_attempt".to_owned(), json!(now));
+        entry.insert("action".to_owned(), json!(action));
+        entry.insert("system".to_owned(), json!(system));
+        entry.insert("message".to_owned(), json!(message));
+        state.insert(key, Value::Object(entry));
+        if step == "encounter" && action == "failed" {
+            let enc_key = format!("ENC|{regno}");
+            let enc_attempts = attempts_of(state, &enc_key);
+            let mut enc_entry = Map::new();
+            enc_entry.insert("attempts".to_owned(), json!(enc_attempts));
+            enc_entry.insert("last_attempt".to_owned(), json!(now));
+            enc_entry.insert("action".to_owned(), json!("failed"));
+            enc_entry.insert("system".to_owned(), json!(system));
+            enc_entry.insert("message".to_owned(), json!(message));
+            state.insert(enc_key, Value::Object(enc_entry));
+        }
+    }
+    state.retain(|_, entry| {
+        let last = entry.get("last_attempt").and_then(value_u64).unwrap_or(0);
+        now.saturating_sub(last) <= RESEND_STATE_MAX_AGE_SECS
+    });
+}
+
+/// Ambil baris `data` dari balasan `ambil_kunjungan_kirim_ulang` / `ambil_kunjungan_generate`.
+fn resource_pending_rows(value: &Value) -> Vec<ResourcePendingRow> {
+    let mut rows = Vec::new();
+    let Some(items) = value.get("data").and_then(Value::as_array) else {
+        return rows;
+    };
+    for item in items {
+        let regno = text_of_map(Some(item), "regno");
+        if regno.is_empty() {
+            continue;
+        }
+        let mut id_encounter = text_of_map(Some(item), "id_encounter");
+        if id_encounter.eq_ignore_ascii_case("null") {
+            id_encounter.clear();
+        }
+        rows.push(ResourcePendingRow {
+            regno,
+            rm: text_of_map(Some(item), "rm"),
+            nama: text_of_map(Some(item), "nama"),
+            id_encounter,
+            jumlah: item
+                .get("jumlah")
+                .map(value_text)
+                .unwrap_or_default()
+                .trim()
+                .to_owned(),
+            ada: item
+                .get("ada")
+                .map(value_text)
+                .unwrap_or_default()
+                .trim()
+                .to_owned(),
+        });
+    }
+    rows
+}
+
+fn legacy_notes(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| match item {
+                Value::String(text) => text.trim().to_owned(),
+                other => preview_text(&other.to_string(), 160),
+            })
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("; "),
+        Some(other) => value_text(other).trim().to_owned(),
+        None => String::new(),
+    }
+}
+
+/// Terjemahkan respons controller legacy SIMRS (`satusehat/kirim_encounter|kirim_resource|kirim_obat`):
+/// array `[kode, judul, pesan, catatan[]]` — `200` = berhasil, judul "Peringatan" = tidak fatal.
+fn parse_legacy_send_response(raw: &str) -> ResendOutcome {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return ResendOutcome::failed(true, "Tidak ada respon dari server SIMRS.");
+    }
+    let Some(value) = parse_json_tolerant(raw) else {
+        return ResendOutcome::failed(
+            true,
+            format!(
+                "Respon server tidak dikenali (sesi login habis / error PHP): {}",
+                preview_text(raw, 150)
+            ),
+        );
+    };
+    match &value {
+        Value::Array(items) => {
+            let kode = items
+                .first()
+                .map(value_text)
+                .unwrap_or_default()
+                .trim()
+                .to_owned();
+            let judul = items.get(1).map(value_text).unwrap_or_default().trim().to_owned();
+            let pesan_value = items
+                .get(2)
+                .cloned()
+                .unwrap_or_else(|| Value::String(String::new()));
+            if pesan_value.is_object() {
+                return parse_operation_outcome(&pesan_value);
+            }
+            let pesan = value_text(&pesan_value).trim().to_owned();
+            let catatan = legacy_notes(items.get(3));
+            if kode == "200" {
+                let mut message = if pesan.is_empty() { judul } else { pesan };
+                if message.is_empty() {
+                    message = "Terkirim ke SATUSEHAT".to_owned();
+                }
+                if !catatan.is_empty() {
+                    message.push_str(&format!(" [{catatan}]"));
+                }
+                return ResendOutcome {
+                    action: "sent",
+                    system: false,
+                    encounter_id: String::new(),
+                    message,
+                };
+            }
+            if judul.eq_ignore_ascii_case("peringatan") {
+                return ResendOutcome {
+                    action: "warning",
+                    system: false,
+                    encounter_id: String::new(),
+                    message: if pesan.is_empty() {
+                        "Peringatan".to_owned()
+                    } else {
+                        pesan
+                    },
+                };
+            }
+            let mut message = String::new();
+            if !judul.is_empty() && !judul.eq_ignore_ascii_case("gagal") && !judul.eq_ignore_ascii_case("error")
+            {
+                message.push_str(&format!("{judul}: "));
+            }
+            message.push_str(if pesan.is_empty() { "Gagal terkirim" } else { &pesan });
+            if !catatan.is_empty() {
+                message.push_str(&format!(" [{catatan}]"));
+            }
+            ResendOutcome::failed(false, message)
+        }
+        Value::Object(map) => {
+            let resource_type = text(map.get("resourceType"));
+            if resource_type == "OperationOutcome" {
+                return parse_operation_outcome(&value);
+            }
+            if resource_type == "Bundle" {
+                if text(map.get("type")).eq_ignore_ascii_case("transaction-response") {
+                    let count = map
+                        .get("entry")
+                        .and_then(Value::as_array)
+                        .map(Vec::len)
+                        .unwrap_or(0);
+                    return ResendOutcome {
+                        action: "sent",
+                        system: false,
+                        encounter_id: String::new(),
+                        message: format!("Bundle terkirim, {count} resource diterima SATUSEHAT"),
+                    };
+                }
+                return ResendOutcome::failed(true, "Bundle hanya disusun, belum dikirim ke SATUSEHAT.");
+            }
+            ResendOutcome::failed(
+                true,
+                format!("Respon server tidak dikenali: {}", preview_text(raw, 150)),
+            )
+        }
+        _ => ResendOutcome::failed(
+            true,
+            format!("Respon server tidak dikenali: {}", preview_text(raw, 150)),
+        ),
+    }
+}
+
+/// Layanan "Kirim Ulang" Encounter belum terkirim ke SATUSEHAT lewat endpoint SIMRS
+/// (`ambil_regno_belum_terkirim` → `satusehat/encounter_bundle/{regno}`).
+#[derive(Debug, Clone)]
+pub struct EncounterResendService {
+    config: SatusehatConfig,
+}
+
+impl EncounterResendService {
+    pub fn new(config: SatusehatConfig) -> Self {
+        Self { config }
+    }
+
+    pub fn config(&self) -> &SatusehatConfig {
+        &self.config
+    }
+
+    fn require_configured(&self) -> Result<(), BridgeError> {
+        if self.config.configured() {
+            Ok(())
+        } else {
+            Err(BridgeError::new(
+                400,
+                "SIMRS_NOT_CONFIGURED",
+                "URL, username, dan password SIMRS monitoring belum diisi di Pengaturan.",
+            ))
+        }
+    }
+
+    /// Daftar kunjungan belum terkirim (belum punya ID Encounter) untuk filter tertentu.
+    pub async fn unsent(&self, options: &ResendOptions) -> Result<Value, BridgeError> {
+        self.require_configured()?;
+        let (from, to, days) = resend_window(&self.config, options)?;
+        let jenis = resend_jenis(&options.jenis)?;
+        let eselon = resend_eselon(&options.eselon)?;
+
+        let mut simrs = SimrsClient::new(&self.config);
+        simrs
+            .login(&self.config.simrs_user, &self.config.simrs_password)
+            .await?;
+
+        let mut regnos: Vec<String> = Vec::new();
+        for kode in &jenis {
+            for regno in simrs.fetch_unsent_regnos(kode, &eselon, &from, &to).await? {
+                push_unique(&mut regnos, regno);
+            }
+        }
+
+        // Pelengkap tampilan: nama/DPJP/tanggal dari tabel monitoring status "Belum Terkirim";
+        // bila gagal, daftar regno tetap dikembalikan tanpa nama.
+        let mut by_regno: HashMap<String, SimrsRow> = HashMap::new();
+        if !regnos.is_empty() {
+            for kode in &jenis {
+                if let Ok(rows) = simrs
+                    .fetch_monitoring_status(kode, &from, &to, "N", false)
+                    .await
+                {
+                    for row in rows {
+                        let key = row.regno.trim().to_uppercase();
+                        if !key.is_empty() {
+                            by_regno.entry(key).or_insert(row);
+                        }
+                    }
+                }
+            }
+        }
+
+        let items: Vec<Value> = regnos
+            .iter()
+            .map(|regno| match by_regno.get(&regno.trim().to_uppercase()) {
+                Some(row) => json!({
+                    "regno": regno,
+                    "rm": row.rm,
+                    "nama": row.nama,
+                    "tanggal_reg": row.tanggal_reg,
+                    "dpjp": row.dpjp,
+                    "class": row.class,
+                }),
+                None => json!({ "regno": regno }),
+            })
+            .collect();
+
+        Ok(json!({
+            "window": { "days": days, "from": from, "to": to },
+            "jenis": jenis.join(","),
+            "eselon": eselon,
+            "total": items.len(),
+            "items": items,
+        }))
+    }
+
+    /// Kirim ulang Encounter (bundle SIMRS → SATUSEHAT) untuk regno terpilih atau yang belum terkirim.
+    pub async fn resend(&self, options: ResendOptions) -> Result<Value, BridgeError> {
+        self.require_configured()?;
+        let (from, to, days) = resend_window(&self.config, &options)?;
+        let jenis = resend_jenis(&options.jenis)?;
+        let eselon = resend_eselon(&options.eselon)?;
+
+        let mut simrs = SimrsClient::new(&self.config);
+        simrs
+            .login(&self.config.simrs_user, &self.config.simrs_password)
+            .await?;
+
+        let explicit = !options.regnos.is_empty();
+        let mut regnos: Vec<String> = Vec::new();
+        if !explicit {
+            for kode in &jenis {
+                for regno in simrs.fetch_unsent_regnos(kode, &eselon, &from, &to).await? {
+                    push_unique(&mut regnos, regno);
+                }
+            }
+        } else {
+            for regno in &options.regnos {
+                push_unique(&mut regnos, regno.clone());
+            }
+        }
+
+        let total = regnos.len();
+        let now = audit::unix_seconds().max(0) as u64;
+        let mut state = read_resend_state();
+        // Anti-loop: daftar otomatis melewati regno yang baru diproses (gagal/sudah) selama
+        // cooldown, jadi tiap eksekusi maju ke regno berikutnya (bukan berputar di regno sama).
+        let mut skipped_cooldown = 0usize;
+        if !explicit {
+            regnos.retain(|regno| {
+                let key = regno.trim().to_uppercase();
+                if resend_in_cooldown(state.get(&key), now) {
+                    skipped_cooldown += 1;
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        let eligible = regnos.len();
+        let selected: Vec<String> = if options.limit == 0 {
+            regnos
+        } else {
+            regnos.into_iter().take(options.limit).collect()
+        };
+        let selected_count = selected.len();
+        let deferred = eligible.saturating_sub(selected_count);
+
+        let mut results: Vec<Value> = Vec::new();
+        let mut sent = 0usize;
+        let mut already = 0usize;
+        let mut failed = 0usize;
+
+        if options.dry_run {
+            for regno in &selected {
+                results.push(json!({
+                    "regno": regno,
+                    "action": "dry-run",
+                    "message": "belum dikirim (dry-run)",
+                }));
+            }
+        } else {
+            for (index, regno) in selected.iter().enumerate() {
+                let started = Instant::now();
+                let outcome = simrs.resend_encounter_bundle(regno).await;
+                let duration_ms = started.elapsed().as_millis() as u64;
+                match outcome.action {
+                    "sent" => sent += 1,
+                    "already" => already += 1,
+                    _ => failed += 1,
+                }
+                results.push(json!({
+                    "regno": regno,
+                    "action": outcome.action,
+                    "encounter_id": outcome.encounter_id,
+                    "system": outcome.system,
+                    "message": outcome.message,
+                    "duration_ms": duration_ms,
+                }));
+                if index + 1 < selected.len() && options.delay_ms > 0 {
+                    tokio::time::sleep(Duration::from_millis(options.delay_ms)).await;
+                }
+            }
+        }
+
+        if !options.dry_run && !results.is_empty() {
+            let finished = audit::unix_seconds().max(0) as u64;
+            remember_resend_results(&mut state, &results, finished);
+            save_resend_state(&state)?;
+        }
+
+        Ok(json!({
+            "window": { "days": days, "from": from, "to": to },
+            "jenis": jenis.join(","),
+            "eselon": eselon,
+            "dry_run": options.dry_run,
+            "summary": {
+                "total": total,
+                "skipped_cooldown": skipped_cooldown,
+                "eligible": eligible,
+                "selected": selected_count,
+                "sent": sent,
+                "already": already,
+                "failed": failed,
+                "deferred": deferred,
+            },
+            "results": results,
+        }))
+    }
+}
+
+/// Jenis resource Monitoring V2 (`ambil_kunjungan_kirim_ulang` → `satusehat/kirim_resource` /
+/// `satusehat/kirim_obat`). `tipe` = nama kanonik (API/CLI/audit), `list_tipe` = nilai `tipe`
+/// untuk endpoint SIMRS, `obat` = kirim lewat `kirim_obat/{regno}` (tab Obat).
+#[derive(Debug, Clone, Copy)]
+struct ResourceKind {
+    tipe: &'static str,
+    list_tipe: &'static str,
+    label: &'static str,
+    obat: bool,
+}
+
+const RESOURCE_KINDS: [ResourceKind; 12] = [
+    ResourceKind { tipe: "Encounter", list_tipe: "Encounter", label: "Encounter", obat: false },
+    ResourceKind { tipe: "Condition", list_tipe: "Condition", label: "Condition", obat: false },
+    ResourceKind { tipe: "Observation", list_tipe: "Observation", label: "Observation", obat: false },
+    ResourceKind { tipe: "Procedure", list_tipe: "Procedure", label: "Procedure", obat: false },
+    ResourceKind {
+        tipe: "AllergyIntolerance",
+        list_tipe: "AllergyIntolerance",
+        label: "Alergi (AllergyIntolerance)",
+        obat: false,
+    },
+    ResourceKind {
+        tipe: "ServiceRequest",
+        list_tipe: "ServiceRequest",
+        label: "Service Request",
+        obat: false,
+    },
+    ResourceKind { tipe: "Specimen", list_tipe: "Specimen", label: "Specimen", obat: false },
+    ResourceKind {
+        tipe: "ImagingStudy",
+        list_tipe: "ImagingStudy",
+        label: "Imaging (ImagingStudy)",
+        obat: false,
+    },
+    ResourceKind { tipe: "Composition", list_tipe: "Composition", label: "Composition", obat: false },
+    ResourceKind {
+        tipe: "NutritionOrder",
+        list_tipe: "NutritionOrder",
+        label: "Nutrition Order",
+        obat: false,
+    },
+    ResourceKind {
+        tipe: "Immunization",
+        list_tipe: "Immunization",
+        label: "Imunisasi (Immunization)",
+        obat: false,
+    },
+    ResourceKind {
+        tipe: "Obat",
+        list_tipe: "Medication",
+        label: "Obat (Medication/Request/Dispense/Pengkajian)",
+        obat: true,
+    },
+];
+
+fn resource_kind(value: &str) -> Result<&'static ResourceKind, BridgeError> {
+    let trimmed = value.trim();
+    if let Some(kind) = RESOURCE_KINDS.iter().find(|kind| {
+        kind.tipe.eq_ignore_ascii_case(trimmed) || kind.list_tipe.eq_ignore_ascii_case(trimmed)
+    }) {
+        return Ok(kind);
+    }
+    // Alias 4 sub-tipe tab Obat (kirim selalu lewat `satusehat/kirim_obat/{regno}`).
+    let needle = trimmed.to_lowercase().replace(['_', ' '], "");
+    if matches!(
+        needle.as_str(),
+        "medicationrequest"
+            | "questionnaireresponse"
+            | "medicationdispense"
+            | "pengkajian"
+            | "obat"
+    ) {
+        return Ok(&RESOURCE_KINDS[11]);
+    }
+    Err(BridgeError::validation(format!(
+        "Parameter tipe resource tidak dikenal: {value}. Pilihan: semua, Encounter, Condition, Observation, Procedure, AllergyIntolerance, ServiceRequest, Specimen, ImagingStudy, Composition, NutritionOrder, Immunization, Obat."
+    )))
+}
+
+fn resource_kinds(value: &str) -> Result<Vec<&'static ResourceKind>, BridgeError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("semua")
+        || trimmed.eq_ignore_ascii_case("all")
+    {
+        return Ok(RESOURCE_KINDS.iter().collect());
+    }
+    Ok(vec![resource_kind(trimmed)?])
+}
+
+/// Satu baris `ambil_kunjungan_kirim_ulang` / `ambil_kunjungan_generate`: kunjungan yang
+/// resource-nya belum terkirim (`jumlah`) atau belum punya baris lokal (`ada` = "1"/"0").
+#[derive(Debug, Clone, Default)]
+struct ResourcePendingRow {
+    regno: String,
+    rm: String,
+    nama: String,
+    id_encounter: String,
+    jumlah: String,
+    ada: String,
+}
+
+/// Pilihan manual dari dashboard: satu tipe + regno.
+#[derive(Debug, Clone, Default)]
+pub struct ResourceResendItem {
+    pub tipe: String,
+    pub regno: String,
+}
+
+/// Opsi "Kirim Ulang" resource belum terkirim dari halaman Monitoring V2.
+#[derive(Debug, Clone)]
+pub struct ResourceResendOptions {
+    pub days: Option<u32>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub jenis: String,
+    pub eselon: String,
+    /// Nama tipe kanonik; kosong/`semua` = 12 tab resource.
+    pub tipe: String,
+    /// Batas jumlah (tipe|regno) dikirim per eksekusi (0 = semua).
+    pub limit: usize,
+    pub dry_run: bool,
+    pub delay_ms: u64,
+    /// Izinkan langkah `kirim_encounter` untuk kunjungan yang `id_encounter`-nya kosong.
+    /// Default `false`: eksekusi otomatis hanya mengirim resource untuk Encounter yang sudah ada
+    /// (kunjungan tanpa Encounter ditangani `pacs:resend-encounters`).
+    pub allow_encounter: bool,
+    /// Bila diisi, hanya item ini yang dikirim (melewati cooldown).
+    pub items: Vec<ResourceResendItem>,
+}
+
+impl Default for ResourceResendOptions {
+    fn default() -> Self {
+        Self {
+            days: None,
+            from: None,
+            to: None,
+            jenis: String::new(),
+            eselon: String::new(),
+            tipe: String::new(),
+            limit: 25,
+            dry_run: false,
+            delay_ms: DEFAULT_RESEND_DELAY_MS,
+            allow_encounter: false,
+            items: Vec::new(),
+        }
+    }
+}
+
+/// Layanan "Kirim Ulang" semua resource (tab Monitoring V2) ke SATUSEHAT lewat endpoint SIMRS
+/// (`ambil_kunjungan_kirim_ulang` → `satusehat/kirim_encounter|kirim_resource|kirim_obat`).
+#[derive(Debug, Clone)]
+pub struct ResourceResendService {
+    config: SatusehatConfig,
+}
+
+impl ResourceResendService {
+    pub fn new(config: SatusehatConfig) -> Self {
+        Self { config }
+    }
+
+    pub fn config(&self) -> &SatusehatConfig {
+        &self.config
+    }
+
+    fn require_configured(&self) -> Result<(), BridgeError> {
+        if self.config.configured() {
+            Ok(())
+        } else {
+            Err(BridgeError::new(
+                400,
+                "SIMRS_NOT_CONFIGURED",
+                "URL, username, dan password SIMRS monitoring belum diisi di Pengaturan.",
+            ))
+        }
+    }
+
+    /// Daftar kunjungan yang resource-nya belum terkirim/gagal per tipe (tab Monitoring V2).
+    pub async fn unsent(&self, options: &ResourceResendOptions) -> Result<Value, BridgeError> {
+        self.require_configured()?;
+        let (from, to, days) = resend_window_fields(
+            &self.config,
+            options.days,
+            options.from.as_deref(),
+            options.to.as_deref(),
+            false,
+        )?;
+        let jenis = resend_jenis(&options.jenis)?;
+        let eselon = resend_eselon(&options.eselon)?;
+        let kinds = resource_kinds(&options.tipe)?;
+
+        let mut simrs = SimrsClient::new(&self.config);
+        simrs
+            .login(&self.config.simrs_user, &self.config.simrs_password)
+            .await?;
+
+        let mut items: Vec<Value> = Vec::new();
+        let mut by_tipe: Map<String, Value> = Map::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        for kode in &jenis {
+            for kind in &kinds {
+                let rows = simrs
+                    .fetch_resource_unsent(kind.list_tipe, kode, &eselon, &from, &to)
+                    .await?;
+                let mut count = by_tipe
+                    .get(kind.tipe)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                for row in rows {
+                    let key = format!("{}|{}", kind.tipe, row.regno.trim().to_uppercase());
+                    if !seen.insert(key) {
+                        continue;
+                    }
+                    count += 1;
+                    items.push(json!({
+                        "tipe": kind.tipe,
+                        "label": kind.label,
+                        "regno": row.regno,
+                        "rm": row.rm,
+                        "nama": row.nama,
+                        "id_encounter": row.id_encounter,
+                        "jumlah": row.jumlah,
+                        "obat": kind.obat,
+                    }));
+                }
+                by_tipe.insert(kind.tipe.to_owned(), json!(count));
+            }
+        }
+
+        let tipe_label = options.tipe.trim();
+        Ok(json!({
+            "window": { "days": days, "from": from, "to": to },
+            "tipe": if tipe_label.is_empty() { "semua" } else { tipe_label },
+            "jenis": jenis.join(","),
+            "eselon": eselon,
+            "total": items.len(),
+            "by_tipe": Value::Object(by_tipe),
+            "items": items,
+        }))
+    }
+
+    /// Kirim ulang semua resource (per tipe|regno) sesuai filter / pilihan manual.
+    pub async fn resend(&self, options: ResourceResendOptions) -> Result<Value, BridgeError> {
+        self.require_configured()?;
+        let (from, to, days) = resend_window_fields(
+            &self.config,
+            options.days,
+            options.from.as_deref(),
+            options.to.as_deref(),
+            !options.items.is_empty(),
+        )?;
+        let jenis = resend_jenis(&options.jenis)?;
+        let eselon = resend_eselon(&options.eselon)?;
+
+        let mut simrs = SimrsClient::new(&self.config);
+        simrs
+            .login(&self.config.simrs_user, &self.config.simrs_password)
+            .await?;
+
+        let explicit = !options.items.is_empty();
+        let mut queue: Vec<(&'static ResourceKind, ResourcePendingRow)> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        if explicit {
+            // Ambil daftar mutakhir per tipe yang diminta lalu cocokkan regno pilihan;
+            // regno yang tidak ada lagi di daftar = sudah terkirim (tidak diantrikan).
+            let mut wanted: Vec<&'static ResourceKind> = Vec::new();
+            for item in &options.items {
+                let kind = resource_kind(&item.tipe)?;
+                if !wanted.iter().any(|existing| existing.tipe == kind.tipe) {
+                    wanted.push(kind);
+                }
+            }
+            let mut fresh: HashMap<String, ResourcePendingRow> = HashMap::new();
+            for kode in &jenis {
+                for kind in &wanted {
+                    if let Ok(rows) = simrs
+                        .fetch_resource_unsent(kind.list_tipe, kode, &eselon, &from, &to)
+                        .await
+                    {
+                        for row in rows {
+                            fresh
+                                .entry(format!("{}|{}", kind.tipe, row.regno.trim().to_uppercase()))
+                                .or_insert(row);
+                        }
+                    }
+                }
+            }
+            for item in &options.items {
+                let kind = resource_kind(&item.tipe)?;
+                let regno = item.regno.trim();
+                if regno.is_empty() {
+                    continue;
+                }
+                let key = format!("{}|{}", kind.tipe, regno.to_uppercase());
+                if !seen.insert(key.clone()) {
+                    continue;
+                }
+                if let Some(row) = fresh.get(&key) {
+                    queue.push((kind, row.clone()));
+                }
+            }
+        } else {
+            let kinds = resource_kinds(&options.tipe)?;
+            let mut buckets: Vec<Vec<ResourcePendingRow>> = Vec::new();
+            for kind in &kinds {
+                let mut bucket: Vec<ResourcePendingRow> = Vec::new();
+                for kode in &jenis {
+                    let rows = simrs
+                        .fetch_resource_unsent(kind.list_tipe, kode, &eselon, &from, &to)
+                        .await?;
+                    for row in rows {
+                        let key = format!("{}|{}", kind.tipe, row.regno.trim().to_uppercase());
+                        if seen.insert(key) {
+                            bucket.push(row);
+                        }
+                    }
+                }
+                // Baris yang Encounter-nya sudah ada ID bisa langsung dikirim resource-nya.
+                bucket.sort_by_key(|row| row.id_encounter.trim().is_empty());
+                buckets.push(bucket);
+            }
+            queue = interleave_pending(&kinds, buckets);
+        }
+
+        let total = queue.len();
+        let now = audit::unix_seconds().max(0) as u64;
+        let mut state = read_resource_resend_state();
+        // Anti-loop: cooldown per `TIPE|REGNO`; bila langkah Encounter belum lama gagal
+        // (`ENC|REGNO`) semua tipe untuk regno itu ikut dilewati. Regno yang baru saja
+        // dicoba `pacs:resend-encounters` (bundle) juga dilewati agar SIMRS tidak dibebani
+        // percobaan ganda untuk data yang sama.
+        let encounter_state = if explicit {
+            Map::new()
+        } else {
+            read_resend_state()
+        };
+        let mut skipped_cooldown = 0usize;
+        if !explicit {
+            queue.retain(|(kind, row)| {
+                let upper = row.regno.trim().to_uppercase();
+                let cooling = resend_in_cooldown(
+                    state.get(&resource_state_key(kind.tipe, &upper)),
+                    now,
+                ) || resend_in_cooldown(state.get(&format!("ENC|{upper}")), now)
+                    || resend_in_cooldown(encounter_state.get(&upper), now);
+                if cooling {
+                    skipped_cooldown += 1;
+                }
+                !cooling
+            });
+        }
+        // Eksekusi otomatis hanya mengirim resource untuk kunjungan yang Encounter-nya sudah ada
+        // (`id_encounter` terisi); kunjungan tanpa Encounter ditangani `pacs:resend-encounters`
+        // (bundle Monitoring V2) agar satu regno tidak dikirim dua jalur dan SIMRS tidak
+        // dibebani percobaan ganda. Pilihan manual (dashboard/--regno/`--buat-encounter`) tetap
+        // memakai alur halaman Monitoring V2: `kirim_encounter` dulu bila perlu.
+        let mut deferred_no_encounter = 0usize;
+        if !explicit && !options.allow_encounter {
+            queue.retain(|(_, row)| {
+                let ready = !row.id_encounter.trim().is_empty();
+                if !ready {
+                    deferred_no_encounter += 1;
+                }
+                ready
+            });
+        }
+        let eligible = queue.len();
+        let selected: Vec<(&'static ResourceKind, ResourcePendingRow)> = if options.limit == 0 {
+            queue
+        } else {
+            queue.into_iter().take(options.limit).collect()
+        };
+        let selected_count = selected.len();
+        let deferred = eligible.saturating_sub(selected_count);
+
+        let mut results: Vec<Value> = Vec::new();
+        let mut sent = 0usize;
+        let mut warning = 0usize;
+        let mut failed = 0usize;
+
+        if options.dry_run {
+            for (kind, row) in &selected {
+                results.push(json!({
+                    "tipe": kind.tipe,
+                    "regno": row.regno,
+                    "id_encounter": row.id_encounter,
+                    "action": "dry-run",
+                    "message": "belum dikirim (dry-run)",
+                }));
+            }
+        } else {
+            for (index, (kind, row)) in selected.iter().enumerate() {
+                let started = Instant::now();
+                let regno = row.regno.trim();
+                let mut encounter_id = row.id_encounter.trim().to_owned();
+                let outcome;
+                let step;
+                if encounter_id.is_empty() {
+                    // Sama seperti halaman Monitoring V2: Encounter dikirim dulu; gagal = hentikan.
+                    let enc = simrs.send_kirim_encounter(regno).await;
+                    if enc.action == "sent" {
+                        step = if kind.tipe == "Encounter" { "encounter" } else { "resource" };
+                        outcome = if kind.tipe == "Encounter" {
+                            enc
+                        } else {
+                            send_resource_step(&mut simrs, kind, regno).await
+                        };
+                    } else {
+                        step = "encounter";
+                        outcome = enc;
+                    }
+                } else {
+                    step = if kind.tipe == "Encounter" { "encounter" } else { "resource" };
+                    outcome = send_resource_step(&mut simrs, kind, regno).await;
+                }
+                let duration_ms = started.elapsed().as_millis() as u64;
+                match outcome.action {
+                    "sent" => sent += 1,
+                    "warning" => warning += 1,
+                    _ => failed += 1,
+                }
+                if outcome.action != "sent" {
+                    encounter_id.clear();
+                }
+                results.push(json!({
+                    "tipe": kind.tipe,
+                    "regno": regno,
+                    "id_encounter": encounter_id,
+                    "action": outcome.action,
+                    "system": outcome.system,
+                    "step": step,
+                    "message": outcome.message,
+                    "duration_ms": duration_ms,
+                }));
+                if index + 1 < selected.len() && options.delay_ms > 0 {
+                    tokio::time::sleep(Duration::from_millis(options.delay_ms)).await;
+                }
+            }
+        }
+
+        if !options.dry_run && !results.is_empty() {
+            let finished = audit::unix_seconds().max(0) as u64;
+            remember_resource_results(&mut state, &results, finished);
+            save_resource_resend_state(&state)?;
+        }
+
+        let tipe_label = options.tipe.trim();
+        Ok(json!({
+            "window": { "days": days, "from": from, "to": to },
+            "tipe": if tipe_label.is_empty() { "semua" } else { tipe_label },
+            "jenis": jenis.join(","),
+            "eselon": eselon,
+            "dry_run": options.dry_run,
+            "summary": {
+                "total": total,
+                "skipped_cooldown": skipped_cooldown,
+                "deferred_no_encounter": deferred_no_encounter,
+                "eligible": eligible,
+                "selected": selected_count,
+                "sent": sent,
+                "warning": warning,
+                "failed": failed,
+                "deferred": deferred,
+            },
+            "results": results,
+        }))
+    }
+}
+
+/// Opsi tombol **Generate Data** (tab resource Monitoring V2): siapkan baris lokal
+/// `tra_*_satusehat` per kunjungan tanpa mengirim resource ke SATUSEHAT.
+#[derive(Debug, Clone)]
+pub struct ResourceGenerateOptions {
+    pub days: Option<u32>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub jenis: String,
+    pub eselon: String,
+    /// Nama tipe kanonik; kosong/`semua` = 12 tab resource.
+    pub tipe: String,
+    /// `baru` (default) = hanya kunjungan yang belum punya baris lokal, `semua` = semua kunjungan.
+    pub mode: String,
+    pub limit: usize,
+    pub dry_run: bool,
+    pub delay_ms: u64,
+    /// Bila diisi, hanya item ini yang diproses (melewati cooldown).
+    pub items: Vec<ResourceResendItem>,
+}
+
+impl Default for ResourceGenerateOptions {
+    fn default() -> Self {
+        Self {
+            days: None,
+            from: None,
+            to: None,
+            jenis: String::new(),
+            eselon: String::new(),
+            tipe: String::new(),
+            mode: String::new(),
+            limit: 25,
+            dry_run: false,
+            delay_ms: DEFAULT_RESEND_DELAY_MS,
+            items: Vec::new(),
+        }
+    }
+}
+
+fn generate_mode(value: &str) -> Result<&'static str, BridgeError> {
+    match value.trim().to_lowercase().as_str() {
+        "" | "baru" | "new" => Ok("baru"),
+        "semua" | "all" => Ok("semua"),
+        other => Err(BridgeError::validation(format!(
+            "Parameter mode tidak dikenal: {other}. Pilihan: baru, semua."
+        ))),
+    }
+}
+
+/// Tab resource yang **tidak** punya tombol Generate Data di SIMRS
+/// (`satusehat/generate_resource` membalas "Tipe resource tidak dikenal"); resource ini
+/// disiapkan worker masing-masing (`pacs:sync-radiologi`, `pacs:sync-gizi`,
+/// `pacs:sync-immunization`).
+const GENERATE_UNSUPPORTED: [&str; 3] = ["ImagingStudy", "NutritionOrder", "Immunization"];
+
+fn generate_kind_supported(kind: &ResourceKind) -> bool {
+    !GENERATE_UNSUPPORTED.iter().any(|tipe| *tipe == kind.tipe)
+}
+
+fn generate_kinds(value: &str) -> Result<Vec<&'static ResourceKind>, BridgeError> {
+    let kinds: Vec<&'static ResourceKind> = resource_kinds(value)?
+        .into_iter()
+        .filter(|kind| generate_kind_supported(kind))
+        .collect();
+    if kinds.is_empty() {
+        return Err(BridgeError::validation(format!(
+            "Tipe {} tidak punya Generate Data di SIMRS (disiapkan worker masing-masing: radiologi/gizi/immunization); kosongkan tipe untuk semua tab yang didukung.",
+            value.trim()
+        )));
+    }
+    Ok(kinds)
+}
+
+/// Layanan tombol **Generate Data** halaman Monitoring V2 (`ambil_kunjungan_generate` →
+/// `satusehat/generate_encounter_lokal|generate_resource|kirim_obat/.../simpan`).
+#[derive(Debug, Clone)]
+pub struct ResourceGenerateService {
+    config: SatusehatConfig,
+}
+
+impl ResourceGenerateService {
+    pub fn new(config: SatusehatConfig) -> Self {
+        Self { config }
+    }
+
+    pub fn config(&self) -> &SatusehatConfig {
+        &self.config
+    }
+
+    fn require_configured(&self) -> Result<(), BridgeError> {
+        if self.config.configured() {
+            Ok(())
+        } else {
+            Err(BridgeError::new(
+                400,
+                "SIMRS_NOT_CONFIGURED",
+                "URL, username, dan password SIMRS monitoring belum diisi di Pengaturan.",
+            ))
+        }
+    }
+
+    /// Generate baris lokal per (tipe|regno) sesuai filter / pilihan manual.
+    pub async fn generate(&self, options: ResourceGenerateOptions) -> Result<Value, BridgeError> {
+        self.require_configured()?;
+        let (from, to, days) = resend_window_fields(
+            &self.config,
+            options.days,
+            options.from.as_deref(),
+            options.to.as_deref(),
+            !options.items.is_empty(),
+        )?;
+        let jenis = resend_jenis(&options.jenis)?;
+        let eselon = resend_eselon(&options.eselon)?;
+        let mode = generate_mode(&options.mode)?;
+
+        let mut simrs = SimrsClient::new(&self.config);
+        simrs
+            .login(&self.config.simrs_user, &self.config.simrs_password)
+            .await?;
+
+        let explicit = !options.items.is_empty();
+        let mut queue: Vec<(&'static ResourceKind, ResourcePendingRow)> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        if explicit {
+            let mut wanted: Vec<&'static ResourceKind> = Vec::new();
+            for item in &options.items {
+                let kind = resource_kind(&item.tipe)?;
+                if !generate_kind_supported(kind) {
+                    return Err(BridgeError::validation(format!(
+                        "Tipe {} tidak punya Generate Data di SIMRS (disiapkan worker masing-masing: radiologi/gizi/immunization).",
+                        kind.tipe
+                    )));
+                }
+                if !wanted.iter().any(|existing| existing.tipe == kind.tipe) {
+                    wanted.push(kind);
+                }
+            }
+            let mut fresh: HashMap<String, ResourcePendingRow> = HashMap::new();
+            for kode in &jenis {
+                for kind in &wanted {
+                    if let Ok(rows) = simrs
+                        .fetch_generate_rows(kind.list_tipe, kode, &eselon, &from, &to, mode)
+                        .await
+                    {
+                        for row in rows {
+                            fresh
+                                .entry(format!("{}|{}", kind.tipe, row.regno.trim().to_uppercase()))
+                                .or_insert(row);
+                        }
+                    }
+                }
+            }
+            for item in &options.items {
+                let kind = resource_kind(&item.tipe)?;
+                let regno = item.regno.trim();
+                if regno.is_empty() {
+                    continue;
+                }
+                let key = format!("{}|{}", kind.tipe, regno.to_uppercase());
+                if !seen.insert(key.clone()) {
+                    continue;
+                }
+                if let Some(row) = fresh.get(&key) {
+                    queue.push((kind, row.clone()));
+                }
+            }
+        } else {
+            let kinds = generate_kinds(&options.tipe)?;
+            let mut buckets: Vec<Vec<ResourcePendingRow>> = Vec::new();
+            for kind in &kinds {
+                let mut bucket: Vec<ResourcePendingRow> = Vec::new();
+                for kode in &jenis {
+                    let rows = simrs
+                        .fetch_generate_rows(kind.list_tipe, kode, &eselon, &from, &to, mode)
+                        .await?;
+                    for row in rows {
+                        let key = format!("{}|{}", kind.tipe, row.regno.trim().to_uppercase());
+                        if seen.insert(key) {
+                            bucket.push(row);
+                        }
+                    }
+                }
+                buckets.push(bucket);
+            }
+            queue = interleave_pending(&kinds, buckets);
+        }
+
+        let total = queue.len();
+        let now = audit::unix_seconds().max(0) as u64;
+        let mut state = read_generate_resource_state();
+        let mut skipped_cooldown = 0usize;
+        if !explicit {
+            queue.retain(|(kind, row)| {
+                let upper = row.regno.trim().to_uppercase();
+                let cooling =
+                    resend_in_cooldown(state.get(&resource_state_key(kind.tipe, &upper)), now);
+                if cooling {
+                    skipped_cooldown += 1;
+                }
+                !cooling
+            });
+        }
+        let eligible = queue.len();
+        let selected: Vec<(&'static ResourceKind, ResourcePendingRow)> = if options.limit == 0 {
+            queue
+        } else {
+            queue.into_iter().take(options.limit).collect()
+        };
+        let selected_count = selected.len();
+        let deferred = eligible.saturating_sub(selected_count);
+
+        let mut results: Vec<Value> = Vec::new();
+        let mut generated = 0usize;
+        let mut warning = 0usize;
+        let mut failed = 0usize;
+
+        if options.dry_run {
+            for (kind, row) in &selected {
+                results.push(json!({
+                    "tipe": kind.tipe,
+                    "regno": row.regno,
+                    "id_encounter": row.id_encounter,
+                    "ada": row.ada,
+                    "action": "dry-run",
+                    "message": "belum digenerate (dry-run)",
+                }));
+            }
+        } else {
+            for (index, (kind, row)) in selected.iter().enumerate() {
+                let started = Instant::now();
+                let regno = row.regno.trim();
+                let outcome = simrs.generate_resource(kind, regno).await;
+                let duration_ms = started.elapsed().as_millis() as u64;
+                match outcome.action {
+                    "sent" => generated += 1,
+                    "warning" => warning += 1,
+                    _ => failed += 1,
+                }
+                results.push(json!({
+                    "tipe": kind.tipe,
+                    "regno": regno,
+                    "id_encounter": row.id_encounter,
+                    "action": outcome.action,
+                    "system": outcome.system,
+                    "step": "generate",
+                    "message": outcome.message,
+                    "duration_ms": duration_ms,
+                }));
+                if index + 1 < selected.len() && options.delay_ms > 0 {
+                    tokio::time::sleep(Duration::from_millis(options.delay_ms)).await;
+                }
+            }
+        }
+
+        if !options.dry_run && !results.is_empty() {
+            let finished = audit::unix_seconds().max(0) as u64;
+            remember_resource_results(&mut state, &results, finished);
+            save_generate_resource_state(&state)?;
+        }
+
+        let tipe_label = options.tipe.trim();
+        Ok(json!({
+            "window": { "days": days, "from": from, "to": to },
+            "tipe": if tipe_label.is_empty() { "semua" } else { tipe_label },
+            "mode": mode,
+            "jenis": jenis.join(","),
+            "eselon": eselon,
+            "dry_run": options.dry_run,
+            "summary": {
+                "total": total,
+                "skipped_cooldown": skipped_cooldown,
+                "eligible": eligible,
+                "selected": selected_count,
+                "generated": generated,
+                "warning": warning,
+                "failed": failed,
+                "deferred": deferred,
+            },
+            "results": results,
+        }))
+    }
+}
+
+/// Antrikan baris per tipe bergiliran supaya eksekusi ber-`limit` tidak hanya menghabiskan
+/// satu tipe (mis. `Encounter` yang jumlahnya paling banyak) sementara tipe lain menunggu.
+fn interleave_pending(
+    kinds: &[&'static ResourceKind],
+    buckets: Vec<Vec<ResourcePendingRow>>,
+) -> Vec<(&'static ResourceKind, ResourcePendingRow)> {
+    let mut queue = Vec::new();
+    let mut index = 0usize;
+    loop {
+        let mut added = false;
+        for (slot, bucket) in buckets.iter().enumerate() {
+            if let Some(row) = bucket.get(index) {
+                queue.push((kinds[slot], row.clone()));
+                added = true;
+            }
+        }
+        if !added {
+            return queue;
+        }
+        index += 1;
+    }
+}
+
+async fn send_resource_step(
+    simrs: &mut SimrsClient,
+    kind: &ResourceKind,
+    regno: &str,
+) -> ResendOutcome {
+    if kind.obat {
+        simrs.send_kirim_obat(regno).await
+    } else {
+        simrs.send_kirim_resource(regno, kind.tipe).await
     }
 }
 
@@ -2735,6 +4208,80 @@ fn simrs_cache_env_u64(name: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
+/// Jarak minimum antar request SIMRS (`PACS_SIMRS_MIN_INTERVAL_MS`, default 300 ms).
+fn simrs_min_interval() -> Duration {
+    Duration::from_millis(simrs_cache_env_u64(
+        "PACS_SIMRS_MIN_INTERVAL_MS",
+        DEFAULT_SIMRS_MIN_INTERVAL_MS,
+    ))
+}
+
+/// Tunggu slot request SIMRS berikutnya supaya request beruntun tidak membebani SIMRS.
+async fn simrs_throttle() {
+    let interval = simrs_min_interval();
+    if interval.is_zero() {
+        return;
+    }
+    let wait = reserve_simrs_slot(interval);
+    if !wait.is_zero() {
+        tokio::time::sleep(wait).await;
+    }
+}
+
+/// Reservasi slot lintas proses lewat `data/simrs-request.slot` (epoch milidetik) + `flock`,
+/// sehingga worker cron dan dashboard yang berjalan bersamaan tetap berjarak.
+fn reserve_simrs_slot(interval: Duration) -> Duration {
+    let now_ms = simrs_epoch_ms();
+    let path = paths::data_dir().join("simrs-request.slot");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let Ok(mut file) = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+    else {
+        return reserve_simrs_slot_process(interval);
+    };
+    if fs2::FileExt::lock_exclusive(&file).is_err() {
+        return reserve_simrs_slot_process(interval);
+    }
+    let mut content = String::new();
+    let _ = std::io::Read::read_to_string(&mut file, &mut content);
+    let prev = content.trim().parse::<u64>().unwrap_or(0);
+    let slot = prev.max(now_ms);
+    let next = slot + interval.as_millis() as u64;
+    let _ = std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(0));
+    let _ = file.set_len(0);
+    let _ = std::io::Write::write_all(&mut file, next.to_string().as_bytes());
+    let _ = std::io::Write::flush(&mut file);
+    let _ = fs2::FileExt::unlock(&file);
+    Duration::from_millis(slot.saturating_sub(now_ms))
+}
+
+/// Cadangan bila file slot tidak bisa dipakai: slot per proses (setara `ss_http`).
+fn reserve_simrs_slot_process(interval: Duration) -> Duration {
+    static NEXT_SLOT: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
+    let mutex = NEXT_SLOT.get_or_init(|| Mutex::new(None));
+    let mut guard = mutex.lock().unwrap_or_else(|error| error.into_inner());
+    let now = Instant::now();
+    let slot = match *guard {
+        Some(next) if next > now => next,
+        _ => now,
+    };
+    *guard = Some(slot + interval);
+    slot.saturating_duration_since(now)
+}
+
+fn simrs_epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 fn simrs_session_cache() -> &'static Mutex<Option<CachedSimrsSession>> {
     static CACHE: OnceLock<Mutex<Option<CachedSimrsSession>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
@@ -2843,6 +4390,8 @@ impl SimrsClient {
         form.insert("username".to_owned(), username.to_owned());
         form.insert("password".to_owned(), password.to_owned());
 
+        simrs_throttle().await;
+
         let response = client::post(self.url("/home/do_login"))
             .form(&form)
             .timeout(Duration::from_secs(SIMRS_TIMEOUT))
@@ -2894,6 +4443,56 @@ impl SimrsClient {
         from: &str,
         to: &str,
     ) -> Result<Vec<SimrsRow>, BridgeError> {
+        self.fetch_monitoring_status(jenis, from, to, "Y", true).await
+    }
+
+    /// `status_filter` = filter Status Kirim SIMRS (`Y` terkirim, `N` belum terkirim).
+    async fn fetch_monitoring_status(
+        &mut self,
+        jenis: &str,
+        from: &str,
+        to: &str,
+        status_filter: &str,
+        require_encounter: bool,
+    ) -> Result<Vec<SimrsRow>, BridgeError> {
+        match self
+            .fetch_monitoring_layout(
+                SIMRS_MONITORING_PATH,
+                SIMRS_MONITORING_COLUMNS,
+                jenis,
+                from,
+                to,
+                status_filter,
+                require_encounter,
+            )
+            .await
+        {
+            Ok(rows) => Ok(rows),
+            Err(v2_error) => self
+                .fetch_monitoring_layout(
+                    SIMRS_MONITORING_PATH_V1,
+                    SIMRS_MONITORING_COLUMNS_V1,
+                    jenis,
+                    from,
+                    to,
+                    status_filter,
+                    require_encounter,
+                )
+                .await
+                .map_err(|_| v2_error),
+        }
+    }
+
+    async fn fetch_monitoring_layout(
+        &mut self,
+        path: &str,
+        columns: usize,
+        jenis: &str,
+        from: &str,
+        to: &str,
+        status_filter: &str,
+        require_encounter: bool,
+    ) -> Result<Vec<SimrsRow>, BridgeError> {
         let mut rows = Vec::new();
         let mut start = 0usize;
         let mut echo = 1u32;
@@ -2902,8 +4501,11 @@ impl SimrsClient {
             let mut form: BTreeMap<String, String> = BTreeMap::new();
             form.insert("sEcho".to_owned(), echo.to_string());
             form.insert("iDisplayStart".to_owned(), start.to_string());
-            form.insert("iDisplayLength".to_owned(), PAGE_SIZE.to_string());
-            form.insert("iColumns".to_owned(), "15".to_owned());
+            form.insert(
+                "iDisplayLength".to_owned(),
+                MONITORING_PAGE_SIZE.to_string(),
+            );
+            form.insert("iColumns".to_owned(), columns.to_string());
             form.insert("sColumns".to_owned(), String::new());
             form.insert("sSearch".to_owned(), String::new());
             form.insert("bRegex".to_owned(), "false".to_owned());
@@ -2912,8 +4514,8 @@ impl SimrsClient {
             form.insert("tgl_akhir".to_owned(), to.to_owned());
             form.insert("jenis".to_owned(), jenis.to_owned());
             form.insert("eselon".to_owned(), String::new());
-            form.insert("status".to_owned(), "Y".to_owned());
-            for index in 0..15 {
+            form.insert("status".to_owned(), status_filter.to_owned());
+            for index in 0..columns {
                 form.insert(format!("mDataProp_{index}"), index.to_string());
                 form.insert(format!("sSearch_{index}"), String::new());
                 form.insert(format!("bRegex_{index}"), "false".to_owned());
@@ -2921,8 +4523,10 @@ impl SimrsClient {
                 form.insert(format!("bSortable_{index}"), "true".to_owned());
             }
 
+            simrs_throttle().await;
+
             let cookie = self.cookie_header();
-            let response = client::post(self.url("/satusehat/listener_monitoring_data/"))
+            let response = client::post(self.url(path))
                 .header("Cookie", cookie)
                 .header("X-Requested-With", "XMLHttpRequest")
                 .form(&form)
@@ -2938,6 +4542,13 @@ impl SimrsClient {
 
             absorb_cookies(&mut self.cookies, response.headers());
             let status = response.status().as_u16();
+            if !response.successful() {
+                return Err(BridgeError::new(
+                    502,
+                    "SIMRS_MONITORING_FAILED",
+                    format!("Endpoint monitoring SIMRS {path} membalas HTTP {status}."),
+                ));
+            }
             let body = response.text().to_string();
             let value: Value = serde_json::from_str(&body).map_err(|_| {
                 BridgeError::new(
@@ -2954,25 +4565,331 @@ impl SimrsClient {
                 .and_then(Value::as_u64)
                 .or_else(|| value.get("iTotalRecords").and_then(Value::as_u64))
                 .unwrap_or(0);
-            let page: Vec<SimrsRow> = value
+            let items = value
                 .get("aaData")
                 .and_then(Value::as_array)
-                .map(|items| items.iter().filter_map(SimrsRow::from_value).collect())
-                .unwrap_or_default();
-            let count = page.len();
-            rows.extend(page);
-            start += count;
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            // Offset maju sejumlah baris mentah (bukan hasil filter from_value) agar
+            // baris tanpa ID Encounter tidak membuat halaman berikutnya terlewati/berulang.
+            let received = items.len();
+            rows.extend(items.iter().filter_map(|item| {
+                if require_encounter {
+                    SimrsRow::from_value(item)
+                } else {
+                    SimrsRow::parse(item)
+                }
+            }));
+            start += received;
             echo += 1;
 
-            if count == 0 || echo > 100 {
-                break;
-            }
-            if total > 0 && start as u64 >= total {
+            let done = received == 0
+                || echo > MONITORING_MAX_PAGES
+                || (total > 0 && start as u64 >= total);
+            if done {
                 break;
             }
         }
 
         Ok(rows)
+    }
+
+    /// Daftar regno kunjungan yang belum punya ID Encounter (`ambil_regno_belum_terkirim`,
+    /// endpoint tombol "Kirim Ulang" di halaman Monitoring V2).
+    async fn fetch_unsent_regnos(
+        &mut self,
+        jenis: &str,
+        eselon: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<String>, BridgeError> {
+        let mut form: BTreeMap<String, String> = BTreeMap::new();
+        form.insert("tgl_awal".to_owned(), from.to_owned());
+        form.insert("tgl_akhir".to_owned(), to.to_owned());
+        form.insert("jenis".to_owned(), jenis.to_owned());
+        form.insert("eselon".to_owned(), eselon.to_owned());
+
+        simrs_throttle().await;
+
+        let cookie = self.cookie_header();
+        let response = client::post(self.url(SIMRS_UNSENT_PATH))
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .form(&form)
+            .timeout(Duration::from_secs(SIMRS_TIMEOUT))
+            .await
+            .map_err(|error| {
+                BridgeError::new(
+                    502,
+                    "SIMRS_CONNECTION",
+                    format!("Koneksi ke SIMRS gagal: {error}"),
+                )
+            })?;
+
+        absorb_cookies(&mut self.cookies, response.headers());
+        let http = response.status().as_u16();
+        let body = response.text().to_string();
+        let Some(value) = parse_json_tolerant(&body) else {
+            return Err(BridgeError::new(
+                502,
+                "SIMRS_LOGIN_FAILED",
+                format!(
+                    "Respons daftar kunjungan belum terkirim SIMRS bukan JSON (HTTP {http}) — periksa login/username/password SIMRS."
+                ),
+            ));
+        };
+        if value.get("status").and_then(Value::as_bool) != Some(true) {
+            let message = text(value.get("msg"));
+            return Err(BridgeError::new(
+                502,
+                "SIMRS_RESEND_FAILED",
+                if message.is_empty() {
+                    "SIMRS gagal mengambil daftar kunjungan belum terkirim.".to_owned()
+                } else {
+                    message
+                },
+            ));
+        }
+        Ok(unsent_regnos_from(&value))
+    }
+
+    /// Kirim ulang Encounter satu regno lewat bundle SIMRS (`satusehat/encounter_bundle/{regno}`).
+    async fn resend_encounter_bundle(&mut self, regno: &str) -> ResendOutcome {
+        simrs_throttle().await;
+        let cookie = self.cookie_header();
+        let url = self.url(&format!(
+            "{}{}",
+            SIMRS_ENCOUNTER_BUNDLE_PATH,
+            encode_path_segment(regno)
+        ));
+        let form: BTreeMap<String, String> = BTreeMap::new();
+        let response = client::post(url)
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .form(&form)
+            .timeout(Duration::from_secs(RESEND_TIMEOUT))
+            .await;
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => {
+                return ResendOutcome::failed(
+                    true,
+                    format!("Koneksi ke SIMRS gagal: {error}"),
+                );
+            }
+        };
+        absorb_cookies(&mut self.cookies, response.headers());
+        let http = response.status().as_u16();
+        let body = response.text().to_string();
+        if !response.successful() && body.trim().is_empty() {
+            return ResendOutcome::failed(
+                true,
+                format!("Endpoint kirim ulang SIMRS membalas HTTP {http} tanpa respons."),
+            );
+        }
+        parse_encounter_bundle_response(&body)
+    }
+
+    /// Daftar kunjungan yang resource-nya belum terkirim/gagal untuk satu tipe
+    /// (`satu_sehat/interoperabilitas/ambil_kunjungan_kirim_ulang`).
+    async fn fetch_resource_unsent(
+        &mut self,
+        tipe: &str,
+        jenis: &str,
+        eselon: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<ResourcePendingRow>, BridgeError> {
+        let mut form: BTreeMap<String, String> = BTreeMap::new();
+        form.insert("tipe".to_owned(), tipe.to_owned());
+        form.insert("tgl_awal".to_owned(), from.to_owned());
+        form.insert("tgl_akhir".to_owned(), to.to_owned());
+        form.insert("jenis".to_owned(), jenis.to_owned());
+        form.insert("eselon".to_owned(), eselon.to_owned());
+
+        simrs_throttle().await;
+        let cookie = self.cookie_header();
+        let response = client::post(self.url(SIMRS_RESOURCE_UNSENT_PATH))
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .form(&form)
+            .timeout(Duration::from_secs(SIMRS_TIMEOUT))
+            .await
+            .map_err(|error| {
+                BridgeError::new(
+                    502,
+                    "SIMRS_CONNECTION",
+                    format!("Koneksi ke SIMRS gagal: {error}"),
+                )
+            })?;
+
+        absorb_cookies(&mut self.cookies, response.headers());
+        let http = response.status().as_u16();
+        let body = response.text().to_string();
+        let Some(value) = parse_json_tolerant(&body) else {
+            return Err(BridgeError::new(
+                502,
+                "SIMRS_LOGIN_FAILED",
+                format!(
+                    "Respons daftar resource belum terkirim SIMRS bukan JSON (HTTP {http}) — periksa login/username/password SIMRS."
+                ),
+            ));
+        };
+        if value.get("status").and_then(Value::as_bool) != Some(true) {
+            let message = text(value.get("msg"));
+            return Err(BridgeError::new(
+                502,
+                "SIMRS_RESEND_FAILED",
+                if message.is_empty() {
+                    "SIMRS gagal mengambil daftar resource belum terkirim.".to_owned()
+                } else {
+                    message
+                },
+            ));
+        }
+        Ok(resource_pending_rows(&value))
+    }
+
+    /// Daftar kunjungan yang belum punya baris lokal untuk satu tipe
+    /// (`satu_sehat/interoperabilitas/ambil_kunjungan_generate`, tombol **Generate Data**).
+    async fn fetch_generate_rows(
+        &mut self,
+        tipe: &str,
+        jenis: &str,
+        eselon: &str,
+        from: &str,
+        to: &str,
+        mode: &str,
+    ) -> Result<Vec<ResourcePendingRow>, BridgeError> {
+        let mut form: BTreeMap<String, String> = BTreeMap::new();
+        form.insert("tipe".to_owned(), tipe.to_owned());
+        form.insert("tgl_awal".to_owned(), from.to_owned());
+        form.insert("tgl_akhir".to_owned(), to.to_owned());
+        form.insert("jenis".to_owned(), jenis.to_owned());
+        form.insert("eselon".to_owned(), eselon.to_owned());
+        form.insert("mode".to_owned(), mode.to_owned());
+
+        simrs_throttle().await;
+        let cookie = self.cookie_header();
+        let response = client::post(self.url(SIMRS_GENERATE_UNSENT_PATH))
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .form(&form)
+            .timeout(Duration::from_secs(SIMRS_TIMEOUT))
+            .await
+            .map_err(|error| {
+                BridgeError::new(
+                    502,
+                    "SIMRS_CONNECTION",
+                    format!("Koneksi ke SIMRS gagal: {error}"),
+                )
+            })?;
+
+        absorb_cookies(&mut self.cookies, response.headers());
+        let http = response.status().as_u16();
+        let body = response.text().to_string();
+        let Some(value) = parse_json_tolerant(&body) else {
+            return Err(BridgeError::new(
+                502,
+                "SIMRS_LOGIN_FAILED",
+                format!(
+                    "Respons daftar generate SIMRS bukan JSON (HTTP {http}) — periksa login/username/password SIMRS."
+                ),
+            ));
+        };
+        if value.get("status").and_then(Value::as_bool) != Some(true) {
+            let message = text(value.get("msg"));
+            return Err(BridgeError::new(
+                502,
+                "SIMRS_GENERATE_FAILED",
+                if message.is_empty() {
+                    "SIMRS gagal mengambil daftar kunjungan untuk generate data.".to_owned()
+                } else {
+                    message
+                },
+            ));
+        }
+        Ok(resource_pending_rows(&value))
+    }
+
+    /// POST ke controller legacy SIMRS (`satusehat/...`) dan terjemahkan balasannya.
+    async fn post_legacy(&mut self, path: &str) -> ResendOutcome {
+        simrs_throttle().await;
+        let cookie = self.cookie_header();
+        let form: BTreeMap<String, String> = BTreeMap::new();
+        let response = client::post(self.url(path))
+            .header("Cookie", cookie)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .form(&form)
+            .timeout(Duration::from_secs(RESEND_TIMEOUT))
+            .await;
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => {
+                return ResendOutcome::failed(true, format!("Koneksi ke SIMRS gagal: {error}"));
+            }
+        };
+        absorb_cookies(&mut self.cookies, response.headers());
+        let http = response.status().as_u16();
+        let body = response.text().to_string();
+        if !response.successful() && body.trim().is_empty() {
+            return ResendOutcome::failed(
+                true,
+                format!("Endpoint kirim ulang SIMRS {path} membalas HTTP {http} tanpa respons."),
+            );
+        }
+        parse_legacy_send_response(&body)
+    }
+
+    async fn send_kirim_encounter(&mut self, regno: &str) -> ResendOutcome {
+        let path = format!(
+            "{}{}",
+            SIMRS_KIRIM_ENCOUNTER_PATH,
+            encode_path_segment(regno)
+        );
+        self.post_legacy(&path).await
+    }
+
+    async fn send_kirim_resource(&mut self, regno: &str, tipe: &str) -> ResendOutcome {
+        let path = format!(
+            "{}{}/{}",
+            SIMRS_KIRIM_RESOURCE_PATH,
+            encode_path_segment(regno),
+            encode_path_segment(tipe)
+        );
+        self.post_legacy(&path).await
+    }
+
+    async fn send_kirim_obat(&mut self, regno: &str) -> ResendOutcome {
+        let path = format!("{}{}", SIMRS_KIRIM_OBAT_PATH, encode_path_segment(regno));
+        self.post_legacy(&path).await
+    }
+
+    /// Generate baris lokal tanpa kirim (sama dengan tombol **Generate Data**): Encounter →
+    /// `generate_encounter_lokal/{regno}`, Obat → `kirim_obat/{regno}/simpan`, lainnya →
+    /// `generate_resource/{regno}/{tipe}`.
+    async fn generate_resource(&mut self, kind: &ResourceKind, regno: &str) -> ResendOutcome {
+        let path = if kind.tipe == "Encounter" {
+            format!(
+                "{}{}",
+                SIMRS_GENERATE_ENCOUNTER_PATH,
+                encode_path_segment(regno)
+            )
+        } else if kind.obat {
+            format!(
+                "{}{}/simpan",
+                SIMRS_KIRIM_OBAT_PATH,
+                encode_path_segment(regno)
+            )
+        } else {
+            format!(
+                "{}{}/{}",
+                SIMRS_GENERATE_RESOURCE_PATH,
+                encode_path_segment(regno),
+                encode_path_segment(kind.tipe)
+            )
+        };
+        self.post_legacy(&path).await
     }
 
     async fn fetch_tb_register(
@@ -2999,6 +4916,8 @@ impl SimrsClient {
             form.insert("cst_id_status".to_owned(), String::new());
             form.insert("cst_id_jenis".to_owned(), String::new());
             form.insert("cst_ssearch_rekap".to_owned(), String::new());
+
+            simrs_throttle().await;
 
             let cookie = self.cookie_header();
             let response = client::post(self.url("/rm_report/listener_dt_register_pasientb/"))
@@ -3081,6 +5000,7 @@ impl SimrsClient {
             form.insert("cst_id_status".to_owned(), String::new());
             form.insert("cst_id_jenis".to_owned(), String::new());
             form.insert("cst_ssearch_rekap".to_owned(), String::new());
+            simrs_throttle().await;
             let cookie = self.cookie_header();
             let response = client::post(self.url("/rm_report/listener_dt_register_pasienhiv/"))
                 .header("Cookie", cookie)
@@ -3162,6 +5082,8 @@ impl SimrsClient {
             form.insert("cst_status".to_owned(), String::new());
             form.insert("cst_ssearch_gizi".to_owned(), String::new());
 
+            simrs_throttle().await;
+
             let cookie = self.cookie_header();
             let response = client::post(self.url("/gizi/listener_dt_mas_gizi/"))
                 .header("Cookie", cookie)
@@ -3222,6 +5144,7 @@ impl SimrsClient {
         form: &BTreeMap<String, String>,
         label: &str,
     ) -> Result<Value, BridgeError> {
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url(path))
             .header("Cookie", cookie)
@@ -3263,6 +5186,7 @@ impl SimrsClient {
         for (key, value) in fields {
             form.insert((*key).to_owned(), (*value).to_owned());
         }
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url(path))
             .header("Cookie", cookie)
@@ -3517,6 +5441,8 @@ impl SimrsClient {
             form.insert("id_eselon".to_owned(), String::new());
             form.insert("cst_id_petugas".to_owned(), String::new());
 
+            simrs_throttle().await;
+
             let cookie = self.cookie_header();
             let response = client::post(self.url("/e_rekammedik/listener_lap_resume_ranap/"))
                 .header("Cookie", cookie)
@@ -3575,6 +5501,8 @@ impl SimrsClient {
         let mut form: BTreeMap<String, String> = BTreeMap::new();
         form.insert("id_resume_ranap_tra".to_owned(), resume_id.to_owned());
 
+        simrs_throttle().await;
+
         let cookie = self.cookie_header();
         let response = client::post(self.url("/e_rekammedik/addtraresume_ranapedit"))
             .header("Cookie", cookie)
@@ -3632,6 +5560,8 @@ impl SimrsClient {
             form.insert("id_mastersuin".to_owned(), String::new());
             form.insert("id_eselon".to_owned(), String::new());
             form.insert("cst_id_petugas".to_owned(), String::new());
+
+            simrs_throttle().await;
 
             let cookie = self.cookie_header();
             let response =
@@ -3708,6 +5638,7 @@ impl SimrsClient {
             "/ermranap/cetak_ranapkajian_pdf/?idranapkajian=0&idreguniq={}",
             crate::pacs::orthanc::encode(id_reguniq.trim())
         ));
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::get(url)
             .header("Cookie", cookie)
@@ -3748,6 +5679,7 @@ impl SimrsClient {
         let mut form: BTreeMap<String, String> = BTreeMap::new();
         form.insert("id_reguniq".to_owned(), id_reguniq.to_owned());
         form.insert("jenis".to_owned(), jenis.to_string());
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url("/e_rekammedik/loadlistobat_resume"))
             .header("Cookie", cookie)
@@ -3805,6 +5737,7 @@ impl SimrsClient {
         form.insert("cst_rm_ftp".to_owned(), rm.trim().to_owned());
         form.insert("cst_tglregawal".to_owned(), from_dmy.trim().to_owned());
         form.insert("cst_tglregakhir".to_owned(), to_dmy.trim().to_owned());
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url("/registrasi_v2/listener_dt_mas_reg"))
             .header("Cookie", cookie)
@@ -3874,6 +5807,7 @@ impl SimrsClient {
         form.insert("cst_tgllahir".to_owned(), String::new());
         form.insert("cst_tglinputawal".to_owned(), String::new());
         form.insert("cst_tglinputakhir".to_owned(), String::new());
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url("/registrasi_v2/listener_dt_mas_pasien"))
             .header("Cookie", cookie)
@@ -3921,6 +5855,7 @@ impl SimrsClient {
     ) -> Result<Option<String>, BridgeError> {
         let mut form: BTreeMap<String, String> = BTreeMap::new();
         form.insert("parent_id".to_owned(), patient_id.trim().to_owned());
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url("/registrasi_v2/addpasienedit"))
             .header("Cookie", cookie)
@@ -3948,6 +5883,7 @@ impl SimrsClient {
         path: &str,
         form: &BTreeMap<String, String>,
     ) -> Result<(u16, String), BridgeError> {
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url(path))
             .header("Cookie", cookie)
@@ -4348,6 +6284,7 @@ impl SimrsClient {
             form.insert(format!("bSearchable_{index}"), "true".to_owned());
             form.insert(format!("bSortable_{index}"), "true".to_owned());
         }
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url("/personalia_new/listener_dt_mas_karyawan"))
             .header("Cookie", cookie)
@@ -4394,6 +6331,7 @@ impl SimrsClient {
         };
         let mut detail_form: BTreeMap<String, String> = BTreeMap::new();
         detail_form.insert("id_maskar".to_owned(), id_maskar);
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let detail = client::post(self.url("/personalia_new/ambil_data_karyawan"))
             .header("Cookie", cookie)
@@ -4443,6 +6381,7 @@ impl SimrsClient {
         form.insert("cst_alamat".to_owned(), String::new());
         form.insert("cst_tgllahir".to_owned(), String::new());
         form.insert("cst_hariini".to_owned(), String::new());
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::post(self.url("/rm_digital/listener_dt_mas_pasien"))
             .header("Cookie", cookie)
@@ -4512,6 +6451,7 @@ impl SimrsClient {
             }
             form.insert("cst_id_kunjungan".to_owned(), regno.trim().to_owned());
             form.insert("cst_id_pasien".to_owned(), id_pasien.trim().to_owned());
+            simrs_throttle().await;
             let cookie = self.cookie_header();
             let response = client::post(self.url("/rm_digital/listener_dt_tra_resep/"))
                 .header("Cookie", cookie)
@@ -4596,6 +6536,7 @@ impl SimrsClient {
             "/farmasiorderreport/serverside_spfarmalkes?q={}",
             crate::pacs::orthanc::encode(name.trim())
         ));
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::get(url)
             .header("Cookie", cookie)
@@ -4672,6 +6613,8 @@ impl SimrsClient {
             form.insert("cst_id_pbf".to_owned(), String::new());
             form.insert("cst_id_farmalkes".to_owned(), farmalkes_id.to_owned());
             form.insert("cst_tanggal".to_owned(), "TF".to_owned());
+
+            simrs_throttle().await;
 
             let cookie = self.cookie_header();
             let response =
@@ -4760,6 +6703,7 @@ impl SimrsClient {
             crate::pacs::orthanc::encode(&ta),
             crate::pacs::orthanc::encode(&tb)
         ));
+        simrs_throttle().await;
         let cookie = self.cookie_header();
         let response = client::get(url)
             .header("Cookie", cookie)
@@ -5061,7 +7005,8 @@ fn days_in_month(year: i32, month: u32) -> u32 {
 }
 
 fn simrs_date_to_ymd(value: &str) -> Option<String> {
-    let mut parts = value.trim().split('/');
+    let date = date_only(value);
+    let mut parts = date.split('/');
     let day = parts.next()?.trim().parse::<u32>().ok()?;
     let month = parts.next()?.trim().parse::<u32>().ok()?;
     let year = parts.next()?.trim().parse::<i32>().ok()?;
@@ -5069,6 +7014,339 @@ fn simrs_date_to_ymd(value: &str) -> Option<String> {
         return None;
     }
     Some(format!("{year:04}{month:02}{day:02}"))
+}
+
+/// Nomor hari sipil (epoch) untuk `yyyyMMdd`, dipakai menghitung panjang rentang tanggal.
+fn ymd_day_number(ymd: &str) -> Option<i64> {
+    if ymd.len() != 8 {
+        return None;
+    }
+    let year = ymd[0..4].parse::<i64>().ok()?;
+    let month = ymd[4..6].parse::<i64>().ok()?;
+    let day = ymd[6..8].parse::<i64>().ok()?;
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = year - era * 400;
+    let month_shifted = (month + 9) % 12;
+    let day_of_year = (153 * month_shifted + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    Some(era * 146_097 + day_of_era - 719_468)
+}
+
+fn push_unique(items: &mut Vec<String>, value: String) {
+    let value = value.trim().to_owned();
+    if value.is_empty()
+        || items
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(&value))
+    {
+        return;
+    }
+    items.push(value);
+}
+
+fn resend_jenis(value: &str) -> Result<Vec<&'static str>, BridgeError> {
+    match value.trim().to_lowercase().as_str() {
+        "" | "semua" | "all" | "yn" => Ok(vec!["Y", "N"]),
+        "y" | "rajal" | "ralan" => Ok(vec!["Y"]),
+        "n" | "ranap" => Ok(vec!["N"]),
+        _ => Err(BridgeError::validation(
+            "Parameter jenis harus Y (Rajal), N (Ranap), atau kosong (Rajal + Ranap).",
+        )),
+    }
+}
+
+fn resend_eselon(value: &str) -> Result<String, BridgeError> {
+    match value.trim().to_lowercase().as_str() {
+        "" => Ok(String::new()),
+        "bpjs" => Ok("bpjs".to_owned()),
+        "non" | "nonbpjs" | "non_bpjs" => Ok("non".to_owned()),
+        _ => Err(BridgeError::validation(
+            "Parameter eselon harus kosong (semua), bpjs, atau non.",
+        )),
+    }
+}
+
+/// Rentang tanggal untuk daftar/kirim ulang: window eksplisit `dd/mm/yyyy` atau `days` ke belakang.
+fn resend_window(
+    config: &SatusehatConfig,
+    options: &ResendOptions,
+) -> Result<(String, String, u32), BridgeError> {
+    resend_window_fields(
+        config,
+        options.days,
+        options.from.as_deref(),
+        options.to.as_deref(),
+        !options.regnos.is_empty(),
+    )
+}
+
+/// Window tanggal kirim ulang otomatis: `days` hari penuh yang sudah lewat, berakhir **kemarin**
+/// (`days`=7 → H-7 .. H-1). Kunjungan hari H tidak diikutkan karena datanya masih berubah
+/// (status/period/diagnosa belum lengkap) sehingga bundle-nya ditolak SATUSEHAT; minimal data
+/// 24 jam sebelumnya yang dikirim.
+fn resend_past_window(days: u32) -> (String, String) {
+    let (year, month, day, _, _, _) = audit::local_parts();
+    let (fy, fm, fd) = subtract_days(year, month, day, days);
+    let (ty, tm, td) = subtract_days(year, month, day, 1);
+    (
+        format!("{fd:02}/{fm:02}/{fy:04}"),
+        format!("{td:02}/{tm:02}/{ty:04}"),
+    )
+}
+
+fn resend_window_fields(
+    config: &SatusehatConfig,
+    days: Option<u32>,
+    from: Option<&str>,
+    to: Option<&str>,
+    include_today: bool,
+) -> Result<(String, String, u32), BridgeError> {
+    let from_text = from.unwrap_or("").trim();
+    let to_text = to.unwrap_or("").trim();
+    if !from_text.is_empty() || !to_text.is_empty() {
+        if from_text.is_empty() || to_text.is_empty() {
+            return Err(BridgeError::validation(
+                "Isi tanggal awal dan tanggal akhir sekaligus (format dd/mm/yyyy).",
+            ));
+        }
+        let (Some(from_ymd), Some(to_ymd)) =
+            (simrs_date_to_ymd(from_text), simrs_date_to_ymd(to_text))
+        else {
+            return Err(BridgeError::validation("Tanggal harus berformat dd/mm/yyyy."));
+        };
+        if from_ymd > to_ymd {
+            return Err(BridgeError::validation(
+                "Tanggal awal tidak boleh lebih besar dari tanggal akhir.",
+            ));
+        }
+        let days = match (ymd_day_number(&from_ymd), ymd_day_number(&to_ymd)) {
+            (Some(from_day), Some(to_day)) => (to_day - from_day + 1).max(1) as u32,
+            _ => 0,
+        };
+        return Ok((from_text.to_owned(), to_text.to_owned(), days));
+    }
+    let days = days.unwrap_or(config.days).clamp(1, 30);
+    let (from, to) = if include_today {
+        date_window(days)
+    } else {
+        resend_past_window(days)
+    };
+    Ok((from, to, days))
+}
+
+/// JSON dari respons SIMRS yang kadang didahului PHP notice/warning (HTML).
+fn parse_json_tolerant(raw: &str) -> Option<Value> {
+    let raw = raw.trim().trim_start_matches('\u{feff}');
+    if raw.is_empty() {
+        return None;
+    }
+    if let Ok(value) = serde_json::from_str::<Value>(raw) {
+        return Some(value);
+    }
+    for (index, byte) in raw.bytes().enumerate() {
+        if byte != b'{' && byte != b'[' {
+            continue;
+        }
+        let mut stream = serde_json::Deserializer::from_str(&raw[index..]).into_iter::<Value>();
+        if let Some(Ok(value)) = stream.next() {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// Ambil daftar regno dari balasan `ambil_regno_belum_terkirim` (`{status, msg, data:[{regno}]}`).
+fn unsent_regnos_from(value: &Value) -> Vec<String> {
+    let mut regnos: Vec<String> = Vec::new();
+    let Some(items) = value.get("data").and_then(Value::as_array) else {
+        return regnos;
+    };
+    for item in items {
+        let regno = match item {
+            Value::Object(map) => text(map.get("regno")),
+            other => value_text(other),
+        };
+        push_unique(&mut regnos, regno);
+    }
+    regnos
+}
+
+fn preview_text(value: &str, max: usize) -> String {
+    let collapsed = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() > max {
+        let truncated: String = collapsed.chars().take(max).collect();
+        format!("{truncated}...")
+    } else {
+        collapsed
+    }
+}
+
+fn encode_path_segment(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.trim().as_bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(*byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// OperationOutcome SATUSEHAT → pesan + tanda gagal karena sistem (token/akses/batas request).
+fn parse_operation_outcome(value: &Value) -> ResendOutcome {
+    let mut parts: Vec<String> = Vec::new();
+    let mut system = false;
+    if let Some(issues) = value.get("issue").and_then(Value::as_array) {
+        for issue in issues {
+            let code = text(issue.get("code")).to_lowercase();
+            if matches!(
+                code.as_str(),
+                "login"
+                    | "expired"
+                    | "security"
+                    | "forbidden"
+                    | "throttled"
+                    | "timeout"
+                    | "transient"
+            ) {
+                system = true;
+            }
+            let detail = text(issue.get("details").and_then(|details| details.get("text")));
+            let diagnostics = text(issue.get("diagnostics"));
+            let pesan = if !detail.is_empty() && !diagnostics.is_empty() && detail != diagnostics {
+                format!("{detail} - {diagnostics}")
+            } else if !detail.is_empty() {
+                detail
+            } else if !diagnostics.is_empty() {
+                diagnostics
+            } else {
+                code
+            };
+            if !pesan.is_empty() && !parts.contains(&pesan) {
+                parts.push(pesan);
+            }
+        }
+    }
+    if parts.is_empty() {
+        parts.push(preview_text(&value.to_string(), 200));
+    }
+    ResendOutcome::failed(system, format!("Ditolak SATUSEHAT: {}", parts.join("; ")))
+}
+
+/// Terjemahkan respons `satusehat/encounter_bundle/{regno}` (aturan sama dengan halaman
+/// Monitoring V2: Bundle `transaction-response` = terkirim; array/OperationOutcome = gagal).
+fn parse_encounter_bundle_response(raw: &str) -> ResendOutcome {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return ResendOutcome::failed(true, "Tidak ada respon dari server SIMRS.");
+    }
+    let Some(value) = parse_json_tolerant(raw) else {
+        return ResendOutcome::failed(
+            true,
+            format!(
+                "Respon server tidak dikenali (sesi login habis / error PHP): {}",
+                preview_text(raw, 150)
+            ),
+        );
+    };
+
+    match &value {
+        Value::Array(items) => {
+            let judul = items.get(1).map(value_text).unwrap_or_default();
+            let judul = judul.trim().to_owned();
+            let isi_value = items
+                .get(2)
+                .cloned()
+                .unwrap_or_else(|| Value::String(String::new()));
+            if isi_value.is_object() {
+                return parse_operation_outcome(&isi_value);
+            }
+            let isi = value_text(&isi_value).trim().to_owned();
+            let isi_lower = isi.to_lowercase();
+            if isi_lower.contains("sudah selesai") {
+                return ResendOutcome {
+                    action: "already",
+                    system: false,
+                    encounter_id: String::new(),
+                    message:
+                        "Sudah terkirim sebelumnya (ID encounter sudah ada), tidak dikirim ulang."
+                            .to_owned(),
+                };
+            }
+            if isi_lower.contains("tidak ada respon") {
+                return ResendOutcome::failed(true, "Tidak ada respon dari sistem SATUSEHAT.");
+            }
+            let isi = if isi.is_empty() {
+                "Gagal terkirim".to_owned()
+            } else {
+                isi
+            };
+            let pesan = if !judul.is_empty() && !judul.eq_ignore_ascii_case("error") {
+                format!("{judul}: {isi}")
+            } else {
+                isi
+            };
+            ResendOutcome::failed(false, pesan)
+        }
+        Value::Object(map) => {
+            let resource_type = text(map.get("resourceType"));
+            if resource_type == "OperationOutcome" {
+                return parse_operation_outcome(&value);
+            }
+            if resource_type != "Bundle" {
+                return ResendOutcome::failed(
+                    true,
+                    format!("Respon server tidak dikenali: {}", preview_text(raw, 150)),
+                );
+            }
+            if text(map.get("type")).eq_ignore_ascii_case("transaction") {
+                return ResendOutcome::failed(
+                    true,
+                    "Bundle hanya disusun, belum dikirim ke SATUSEHAT (cek echo / exit debug di satusehat/encounter_bundle).",
+                );
+            }
+            let mut encounter_id = String::new();
+            let mut count = 0usize;
+            if let Some(entries) = map.get("entry").and_then(Value::as_array) {
+                for entry in entries {
+                    let Some(rsp) = entry.get("response") else {
+                        continue;
+                    };
+                    count += 1;
+                    if encounter_id.is_empty() && text(rsp.get("resourceType")) == "Encounter" {
+                        encounter_id = text(rsp.get("resourceID"));
+                    }
+                }
+            }
+            let mut message = "Terkirim ke SATUSEHAT".to_owned();
+            if !encounter_id.is_empty() {
+                message.push_str(&format!(", ID Encounter {encounter_id}"));
+            }
+            if count > 0 {
+                message.push_str(&format!(" ({count} resource)"));
+            }
+            if let Some(obat) = map.get("obat").filter(|value| value.is_object()) {
+                if obat.get("ditolak").map(is_truthy).unwrap_or(false) {
+                    message.push_str(", obat tidak ikut terkirim (kirim lewat Kirim data obat)");
+                } else {
+                    let jumlah = obat.get("terkirim").and_then(value_u64).unwrap_or(0);
+                    message.push_str(&format!(", {jumlah} resource obat"));
+                }
+            }
+            ResendOutcome {
+                action: "sent",
+                system: false,
+                encounter_id,
+                message,
+            }
+        }
+        _ => ResendOutcome::failed(
+            true,
+            format!("Respon server tidak dikenali: {}", preview_text(raw, 150)),
+        ),
+    }
 }
 
 fn value_u64(value: &Value) -> Option<u64> {
@@ -5216,6 +7494,7 @@ mod tests {
     fn parses_simrs_date_to_ymd() {
         assert_eq!(simrs_date_to_ymd("07/12/2026"), Some("20261207".to_owned()));
         assert_eq!(simrs_date_to_ymd(" 1/2/2026 "), Some("20260201".to_owned()));
+        assert_eq!(simrs_date_to_ymd("19/12/2026 11:29"), Some("20261219".to_owned()));
         assert_eq!(simrs_date_to_ymd("2026-12-07"), None);
         assert_eq!(simrs_date_to_ymd("07/13/2026"), None);
     }
@@ -5243,6 +7522,381 @@ mod tests {
         let mut tanpa_encounter = row.clone();
         tanpa_encounter[10] = Value::String(String::new());
         assert!(SimrsRow::from_value(&tanpa_encounter).is_none());
+    }
+
+    #[test]
+    fn parses_monitoring_v2_row_and_strips_time() {
+        let row = json!([
+            "", "A000318", "A261207735", "KARSITI BINTI DARMAN", "19/12/2026 11:29",
+            "19/12/2026 18:08", "dr. Baitika Hayatunnufus", "490", "183208", "P01163527852",
+            "10018342913", "0d97496d-cebc-4244-8ef8-d09a67d921e4",
+            "01d99aaf-6001-43e5-9795-2bb938123d23", "Rajal", "finished", "", "P01163527852"
+        ]);
+        let parsed = SimrsRow::from_value(&row).expect("row V2 dengan id_encounter");
+        assert_eq!(parsed.rm, "A000318");
+        assert_eq!(parsed.regno, "A261207735");
+        assert_eq!(parsed.nama, "KARSITI BINTI DARMAN");
+        assert_eq!(parsed.tanggal_reg, "19/12/2026");
+        assert_eq!(parsed.dpjp, "dr. Baitika Hayatunnufus");
+        assert_eq!(parsed.patient_ihs, "P01163527852");
+        assert_eq!(parsed.id_encounter, "0d97496d-cebc-4244-8ef8-d09a67d921e4");
+        assert_eq!(parsed.class, "Rajal");
+        assert_eq!(parsed.status, "finished");
+
+        let mut tanpa_encounter = row.clone();
+        tanpa_encounter[11] = Value::String(String::new());
+        assert!(SimrsRow::from_value(&tanpa_encounter).is_none());
+    }
+
+    #[test]
+    fn parses_encounter_bundle_response_variants() {
+        let body = json!({
+            "resourceType": "Bundle",
+            "type": "transaction-response",
+            "entry": [
+                {"response": {"resourceType": "Encounter", "resourceID": "enc-123"}},
+                {"response": {"resourceType": "Condition", "resourceID": "cond-1"}}
+            ]
+        })
+        .to_string();
+        let outcome = parse_encounter_bundle_response(&body);
+        assert_eq!(outcome.action, "sent");
+        assert_eq!(outcome.encounter_id, "enc-123");
+        assert!(!outcome.system);
+        assert!(outcome.message.contains("ID Encounter enc-123"));
+        assert!(outcome.message.contains("2 resource"));
+
+        // PHP notice di depan JSON tetap terbaca (sama seperti `ambilJsonRespon` halaman SIMRS).
+        let noisy = format!("<b>Notice</b>: Undefined index id_encounter\n{}", body);
+        assert_eq!(parse_encounter_bundle_response(&noisy).action, "sent");
+
+        let outcome =
+            parse_encounter_bundle_response(r#"["201","ERROR","Encounter sudah selesai diproses"]"#);
+        assert_eq!(outcome.action, "already");
+        assert!(!outcome.system);
+
+        let outcome =
+            parse_encounter_bundle_response(r#"["201","Peringatan","Tanggal lahir wajib diisi"]"#);
+        assert_eq!(outcome.action, "failed");
+        assert!(!outcome.system);
+        assert_eq!(outcome.message, "Peringatan: Tanggal lahir wajib diisi");
+
+        let outcome = parse_encounter_bundle_response(
+            r#"{"resourceType":"OperationOutcome","issue":[{"code":"login","details":{"text":"Invalid token"}}]}"#,
+        );
+        assert_eq!(outcome.action, "failed");
+        assert!(outcome.system);
+        assert_eq!(outcome.message, "Ditolak SATUSEHAT: Invalid token");
+
+        // Bundle type "transaction" = baru disusun, belum dikirim ke SATUSEHAT.
+        let outcome =
+            parse_encounter_bundle_response(r#"{"resourceType":"Bundle","type":"transaction"}"#);
+        assert_eq!(outcome.action, "failed");
+        assert!(outcome.system);
+
+        assert!(parse_encounter_bundle_response("").system);
+        assert!(parse_encounter_bundle_response("<html>login</html>").system);
+    }
+
+    #[test]
+    fn parses_unsent_regno_list_with_php_notice() {
+        let body = "<br><b>Warning</b>: session\n{\"status\":true,\"msg\":\"\",\"data\":[{\"regno\":\"A261209812\"},{\"regno\":\"A261209820\"},{\"regno\":\"a261209812\"}]}";
+        let value = parse_json_tolerant(body).expect("JSON setelah notice");
+        assert_eq!(
+            unsent_regnos_from(&value),
+            vec!["A261209812".to_owned(), "A261209820".to_owned()]
+        );
+    }
+
+    #[test]
+    fn resend_window_and_filters_are_validated() {
+        let config = SatusehatConfig::default();
+        let options = ResendOptions {
+            from: Some("19/12/2026".to_owned()),
+            to: Some("26/12/2026".to_owned()),
+            ..Default::default()
+        };
+        let (from, to, days) = resend_window(&config, &options).expect("window valid");
+        assert_eq!((from.as_str(), to.as_str(), days), ("19/12/2026", "26/12/2026", 8));
+
+        let reversed = ResendOptions {
+            from: Some("26/12/2026".to_owned()),
+            to: Some("19/12/2026".to_owned()),
+            ..Default::default()
+        };
+        assert!(resend_window(&config, &reversed).is_err());
+        let half = ResendOptions {
+            from: Some("19/12/2026".to_owned()),
+            ..Default::default()
+        };
+        assert!(resend_window(&config, &half).is_err());
+
+        let by_days = ResendOptions {
+            days: Some(7),
+            ..Default::default()
+        };
+        let (_, _, days) = resend_window(&config, &by_days).expect("window days");
+        assert_eq!(days, 7);
+
+        assert_eq!(resend_jenis("").expect("semua"), vec!["Y", "N"]);
+        assert_eq!(resend_jenis("rajal").expect("rajal"), vec!["Y"]);
+        assert_eq!(resend_jenis("N").expect("ranap"), vec!["N"]);
+        assert!(resend_jenis("X").is_err());
+        assert_eq!(resend_eselon(" BPJS ").expect("bpjs"), "bpjs");
+        assert_eq!(resend_eselon("non").expect("non"), "non");
+        assert!(resend_eselon("lain").is_err());
+    }
+
+    #[test]
+    fn resend_window_ends_yesterday_unless_manual() {
+        let (year, month, day, _, _, _) = audit::local_parts();
+        let (fy, fm, fd) = subtract_days(year, month, day, 7);
+        let (ty, tm, td) = subtract_days(year, month, day, 1);
+        let from_past = format!("{fd:02}/{fm:02}/{fy:04}");
+        let to_past = format!("{td:02}/{tm:02}/{ty:04}");
+        // Otomatis (tanpa --regno/items): 7 hari penuh yang sudah lewat, hari H dikecualikan.
+        let (from, to) = resend_past_window(7);
+        assert_eq!((from.as_str(), to.as_str()), (from_past.as_str(), to_past.as_str()));
+
+        let config = SatusehatConfig::default();
+        let (_, to_auto, days) = resend_window(
+            &config,
+            &ResendOptions {
+                days: Some(7),
+                ..Default::default()
+            },
+        )
+        .expect("window otomatis");
+        assert_eq!((to_auto.as_str(), days), (to_past.as_str(), 7));
+
+        // Pilihan manual (regnos) tetap boleh sampai hari ini.
+        let (_, to_manual, _) = resend_window(
+            &config,
+            &ResendOptions {
+                days: Some(7),
+                regnos: vec!["A261209862".to_owned()],
+                ..Default::default()
+            },
+        )
+        .expect("window manual");
+        assert_eq!(to_manual, date_window(7).1);
+
+        // Rentang --from/--to yang menyebut hari ini tetap dihormati (manual).
+        let (_, to_explicit, _) = resend_window_fields(
+            &config,
+            None,
+            Some("26/12/2026"),
+            Some("28/12/2026"),
+            false,
+        )
+        .expect("rentang eksplisit");
+        assert_eq!(to_explicit, "28/12/2026");
+    }
+
+    #[test]
+    fn resend_cooldown_blocks_recent_attempts() {
+        let base = 1_000_000u64;
+        let failed = json!({"action": "failed", "system": false, "attempts": 1, "last_attempt": base});
+        let system =
+            json!({"action": "failed", "system": true, "attempts": 1, "last_attempt": base});
+        let already = json!({"action": "already", "system": false, "attempts": 1, "last_attempt": base});
+        let now = base + 60;
+        assert!(resend_in_cooldown(Some(&failed), now));
+        assert!(resend_in_cooldown(Some(&system), now));
+        assert!(resend_in_cooldown(Some(&already), now));
+        // Gagal sistem (token/timeout): cooldown 15 menit.
+        assert!(!resend_in_cooldown(Some(&system), base + 15 * 60));
+        // Gagal data kunjungan: cooldown 6 jam, naik 2x tiap percobaan (anti-loop regno bermasalah).
+        assert!(resend_in_cooldown(Some(&failed), base + 5 * 3600));
+        assert!(!resend_in_cooldown(Some(&failed), base + 6 * 3600));
+        let failed_twice =
+            json!({"action": "failed", "system": false, "attempts": 2, "last_attempt": base});
+        assert!(resend_in_cooldown(Some(&failed_twice), base + 11 * 3600));
+        assert!(!resend_in_cooldown(Some(&failed_twice), base + 12 * 3600));
+        let failed_many =
+            json!({"action": "failed", "system": false, "attempts": 9, "last_attempt": base});
+        assert!(resend_in_cooldown(Some(&failed_many), base + 6 * 24 * 3600));
+        assert!(!resend_in_cooldown(Some(&failed_many), base + 7 * 24 * 3600));
+        assert!(!resend_in_cooldown(None, now));
+    }
+
+    #[test]
+    fn resend_state_tracks_attempts_and_prunes_old() {
+        let now = 2_000_000_000u64;
+        let mut state = Map::new();
+        state.insert(
+            "OLD".to_owned(),
+            json!({"attempts": 1, "last_attempt": now - 15 * 24 * 3600, "action": "failed"}),
+        );
+        let results = vec![
+            json!({"regno": "a261209812", "action": "failed", "system": false, "message": "x"}),
+            json!({"regno": "A261209820", "action": "sent", "system": false, "message": "ok"}),
+            json!({"regno": "A261209822", "action": "dry-run", "message": "dry"}),
+        ];
+        remember_resend_results(&mut state, &results, now);
+        assert!(!state.contains_key("OLD"));
+        assert!(!state.contains_key("A261209822"));
+        assert_eq!(
+            state.get("A261209812").and_then(|entry| entry.get("attempts")).and_then(value_u64),
+            Some(1)
+        );
+        assert_eq!(
+            state.get("A261209820").and_then(|entry| entry.get("action")).and_then(Value::as_str),
+            Some("sent")
+        );
+
+        // Percobaan kedua menaikkan jumlah attempts.
+        remember_resend_results(&mut state, &results[0..1], now + 7 * 3600);
+        assert_eq!(
+            state.get("A261209812").and_then(|entry| entry.get("attempts")).and_then(value_u64),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn parses_legacy_resource_send_response() {
+        let outcome = parse_legacy_send_response(r#"["200","Berhasil","Medication: 2 terkirim",[]]"#);
+        assert_eq!(outcome.action, "sent");
+        assert!(!outcome.system);
+        assert!(outcome.message.contains("2 terkirim"));
+
+        let outcome = parse_legacy_send_response(
+            r#"["201","Gagal","Composition: 0 terkirim, 1 gagal",["Composition #2: data sumber tidak ditemukan"]]"#,
+        );
+        assert_eq!(outcome.action, "failed");
+        assert!(!outcome.system);
+        assert!(outcome.message.contains("data sumber tidak ditemukan"));
+
+        let outcome =
+            parse_legacy_send_response(r#"["201","Peringatan","Tidak ada baris yang belum terkirim",""]"#);
+        assert_eq!(outcome.action, "warning");
+        assert!(!outcome.system);
+
+        let outcome = parse_legacy_send_response(
+            r#"["201","Gagal",{"resourceType":"OperationOutcome","issue":[{"code":"invalid","details":{"text":"Element not found: Encounter.diagnosis"}}]},""]"#,
+        );
+        assert_eq!(outcome.action, "failed");
+        assert!(outcome.message.contains("Element not found"));
+
+        let outcome = parse_legacy_send_response(
+            r#"{"resourceType":"OperationOutcome","issue":[{"code":"expired","diagnostics":"Token expired"}]}"#,
+        );
+        assert_eq!(outcome.action, "failed");
+        assert!(outcome.system);
+
+        let outcome = parse_legacy_send_response(
+            r#"{"resourceType":"Bundle","type":"transaction-response","entry":[{"response":{}}]}"#,
+        );
+        assert_eq!(outcome.action, "sent");
+
+        assert!(parse_legacy_send_response("").system);
+        assert!(parse_legacy_send_response("<html>login</html>").system);
+    }
+
+    #[test]
+    fn resource_kind_maps_all_tabs_and_obat_aliases() {
+        let kinds = resource_kinds("").expect("semua");
+        assert_eq!(kinds.len(), 12);
+        assert_eq!(resource_kind("Encounter").expect("enc").tipe, "Encounter");
+        assert_eq!(resource_kind("condition").expect("cond").tipe, "Condition");
+        assert_eq!(resource_kind("Medication").expect("med").tipe, "Obat");
+        assert!(resource_kind("Medication").expect("med").obat);
+        assert_eq!(resource_kind("MedicationRequest").expect("mr").tipe, "Obat");
+        assert_eq!(resource_kind("QuestionnaireResponse").expect("qr").tipe, "Obat");
+        assert_eq!(resource_kind("MedicationDispense").expect("md").tipe, "Obat");
+        assert!(resource_kind("Obat").expect("obat").obat);
+        assert_eq!(resource_kinds("Composition").expect("satu").len(), 1);
+        assert!(resource_kind("TidakAda").is_err());
+    }
+
+    #[test]
+    fn resource_state_tracks_tipe_and_encounter_step() {
+        let now = 2_000_000_000u64;
+        let mut state = Map::new();
+        let results = vec![
+            json!({"tipe": "Condition", "regno": "a261209820", "action": "failed", "system": false, "step": "encounter", "message": "Encounter gagal"}),
+            json!({"tipe": "Obat", "regno": "A261209822", "action": "sent", "system": false, "step": "resource", "message": "ok"}),
+        ];
+        remember_resource_results(&mut state, &results, now);
+        assert_eq!(
+            state.get("CONDITION|A261209820").and_then(|entry| entry.get("action")).and_then(Value::as_str),
+            Some("failed")
+        );
+        // Langkah Encounter gagal → semua tipe regno itu ikut cooldown.
+        assert!(resend_in_cooldown(state.get("ENC|A261209820"), now + 60));
+        assert!(resend_in_cooldown(None, now) == false);
+        // Resource berhasil tidak membuat ENC cooldown.
+        assert!(!state.contains_key("ENC|A261209822"));
+        assert!(resend_in_cooldown(state.get("OBAT|A261209822"), now + 60));
+        // Lookup saat filter antrian memakai kunci yang sama (`TIPE|REGNO` huruf besar).
+        assert!(resend_in_cooldown(
+            state.get(&resource_state_key("Obat", "a261209822")),
+            now + 60
+        ));
+        assert!(resend_in_cooldown(
+            state.get(&resource_state_key("Condition", "A261209820")),
+            now + 60 + 3600
+        ));
+    }
+
+    #[test]
+    fn generate_rows_parse_ada_and_null_encounter() {
+        let rows = resource_pending_rows(&json!({
+            "status": true,
+            "total": 660,
+            "belum": 497,
+            "mode": "baru",
+            "data": [
+                {"regno": "A261209382", "rm": "A037086", "nama": "MURSALIM BIN KAMAN", "id_encounter": null, "ada": "0"},
+                {"regno": "A261208096", "rm": "A044073", "nama": "SOPIAH", "id_encounter": "7c3cba9f", "ada": "1"},
+                {"regno": ""}
+            ]
+        }));
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].regno, "A261209382");
+        assert_eq!(rows[0].ada, "0");
+        assert!(rows[0].id_encounter.is_empty());
+        assert_eq!(rows[1].ada, "1");
+        assert_eq!(rows[1].id_encounter, "7c3cba9f");
+
+        assert_eq!(generate_mode("").expect("default"), "baru");
+        assert_eq!(generate_mode("semua").expect("semua"), "semua");
+        assert!(generate_mode("ngawur").is_err());
+
+        // Tiga tab (ImagingStudy/NutritionOrder/Immunization) tidak punya Generate Data di SIMRS.
+        let kinds = generate_kinds("").expect("semua tab didukung");
+        assert_eq!(kinds.len(), 9);
+        assert!(kinds.iter().all(|kind| kind.tipe != "Immunization"));
+        assert!(generate_kinds("ImagingStudy").is_err());
+        assert!(generate_kinds("NutritionOrder").is_err());
+        assert!(generate_kinds("Immunization").is_err());
+        assert_eq!(generate_kinds("Obat").expect("obat").len(), 1);
+    }
+
+    #[test]
+    fn interleave_pending_spreads_types_across_limit() {
+        let kinds = vec![&RESOURCE_KINDS[0], &RESOURCE_KINDS[1]];
+        let row = |regno: &str| ResourcePendingRow {
+            regno: regno.to_owned(),
+            ..Default::default()
+        };
+        let queue = interleave_pending(
+            &kinds,
+            vec![
+                vec![row("A1"), row("A2"), row("A3")],
+                vec![row("B1")],
+            ],
+        );
+        let order: Vec<String> = queue
+            .iter()
+            .map(|(kind, row)| format!("{}:{}", kind.tipe, row.regno))
+            .collect();
+        // 3 baris Encounter tidak boleh menghabiskan kuota sebelum tipe lain kebagian.
+        assert_eq!(
+            order,
+            vec!["Encounter:A1", "Condition:B1", "Encounter:A2", "Encounter:A3"]
+        );
+        assert!(interleave_pending(&kinds, vec![Vec::new(), Vec::new()]).is_empty());
     }
 
     #[test]

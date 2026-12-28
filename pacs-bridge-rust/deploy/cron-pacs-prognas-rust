@@ -9,5 +9,5 @@
 SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/bin:/bin
 
-# Dinonaktifkan: hanya ImagingStudy (DICOM Router) dan ServiceRequest radiologi yang aktif.
-# 0 2 * * * root /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet >> /var/log/pacs-prognas.log 2>&1
+# Harian 02:00 (flock global sama dengan worker SATUSEHAT lain agar tidak paralel dengan SIMRS).
+0 2 * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:sync-prognas-tb --quiet >> /var/log/pacs-prognas.log 2>&1

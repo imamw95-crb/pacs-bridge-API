@@ -17,7 +17,10 @@ use crate::pacs::hiv::{HivFilter, HivService};
 use crate::pacs::medication::MedicationService;
 use crate::pacs::prognas::{PrognasFilter, PrognasService};
 use crate::pacs::respond;
-use crate::pacs::satusehat::{SatusehatConfig, SendOptions};
+use crate::pacs::satusehat::{
+    EncounterResendService, ResendOptions, ResourceGenerateOptions, ResourceGenerateService,
+    ResourceResendItem, ResourceResendOptions, ResourceResendService, SatusehatConfig, SendOptions,
+};
 
 fn status_counts(items: &[Value]) -> (u64, u64, u64) {
     let mut sent = 0u64;
@@ -354,6 +357,25 @@ pub async fn log_errors(
     })))
 }
 
+/// `GET /satusehat/workers?limit=15` — status worker cron SATUSEHAT dari audit log:
+/// event terakhir tiap worker, status, jumlah run, dan usia run terakhir.
+pub async fn workers(
+    Extension(context): Extension<AuthContext>,
+    request: Request,
+) -> Result<Response, BridgeError> {
+    auth::require_staff(&context)?;
+    let query = respond::query_map(&request);
+    let limit = respond::query_value(&query, "limit")
+        .parse::<usize>()
+        .unwrap_or(15)
+        .clamp(1, 50);
+    let items = crate::pacs::ss_log::worker_status(limit);
+    Ok(respond::ok(json!({
+        "total": items.len(),
+        "items": items,
+    })))
+}
+
 /// `GET /satusehat/candidates?days=7` — encounter SIMRS terkirim + study Orthanc yang cocok.
 pub async fn candidates(
     Extension(context): Extension<AuthContext>,
@@ -429,6 +451,299 @@ pub async fn send(
     audit::event(&context.actor(None), "satusehat.send", Some(&event));
 
     Ok(respond::ok(result))
+}
+
+/// `GET /satusehat/encounters/unsent?days=7&jenis=&eselon=` — kunjungan SIMRS yang belum
+/// punya ID Encounter (sumber: tombol Kirim Ulang halaman Monitoring SATUSEHAT V2).
+pub async fn unsent_encounters(
+    Extension(context): Extension<AuthContext>,
+    request: Request,
+) -> Result<Response, BridgeError> {
+    auth::require_admin(&context)?;
+    let query = respond::query_map(&request);
+    let days_text = respond::query_value(&query, "days");
+    let days = parse_days(Some(days_text.as_str()))?;
+    let from = respond::query_value(&query, "from");
+    let to = respond::query_value(&query, "to");
+    let options = ResendOptions {
+        days,
+        from: (!from.trim().is_empty()).then_some(from),
+        to: (!to.trim().is_empty()).then_some(to),
+        jenis: respond::query_value(&query, "jenis"),
+        eselon: respond::query_value(&query, "eselon"),
+        ..Default::default()
+    };
+    let service = EncounterResendService::new(SatusehatConfig::load());
+    let result = service.unsent(&options).await?;
+    Ok(respond::ok(result))
+}
+
+/// `POST /satusehat/encounters/resend` — kirim ulang Encounter (bundle SIMRS → SATUSEHAT)
+/// untuk regno terpilih atau semua yang belum terkirim pada filter.
+pub async fn resend_encounters(
+    Extension(context): Extension<AuthContext>,
+    body: Bytes,
+) -> Result<Response, BridgeError> {
+    auth::require_admin(&context)?;
+    let data = respond::body_object(&body)?;
+    let days_text = respond::text_of(&data, "days");
+    let days = parse_days(Some(days_text.as_str()))?;
+    let from = respond::text_of(&data, "from");
+    let to = respond::text_of(&data, "to");
+    let limit = respond::text_of(&data, "limit")
+        .parse::<usize>()
+        .unwrap_or(25);
+    let delay_ms = respond::text_of(&data, "delay_ms")
+        .parse::<u64>()
+        .unwrap_or(1000)
+        .min(10_000);
+    let dry_run = data
+        .get("dry_run")
+        .map(crate::pacs::config::is_truthy)
+        .unwrap_or(false);
+    let regnos = data
+        .get("regnos")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    let service = EncounterResendService::new(SatusehatConfig::load());
+    let result = service
+        .resend(ResendOptions {
+            days,
+            from: (!from.trim().is_empty()).then_some(from),
+            to: (!to.trim().is_empty()).then_some(to),
+            jenis: respond::text_of(&data, "jenis"),
+            eselon: respond::text_of(&data, "eselon"),
+            limit,
+            dry_run,
+            delay_ms,
+            regnos,
+        })
+        .await?;
+
+    let mut event = Map::new();
+    event.insert("dry_run".to_owned(), json!(dry_run));
+    for key in [
+        "total",
+        "skipped_cooldown",
+        "eligible",
+        "selected",
+        "sent",
+        "already",
+        "failed",
+        "deferred",
+    ] {
+        if let Some(value) = result.get("summary").and_then(|summary| summary.get(key)) {
+            event.insert(key.to_owned(), value.clone());
+        }
+    }
+    audit::event(&context.actor(None), "satusehat.resend_encounter", Some(&event));
+
+    Ok(respond::ok(result))
+}
+
+/// `GET /satusehat/resources/unsent?days=7&jenis=&eselon=&tipe=` — kunjungan yang resource-nya
+/// belum terkirim/gagal per tab Monitoring V2 (`ambil_kunjungan_kirim_ulang`).
+pub async fn unsent_resources(
+    Extension(context): Extension<AuthContext>,
+    request: Request,
+) -> Result<Response, BridgeError> {
+    auth::require_admin(&context)?;
+    let query = respond::query_map(&request);
+    let days_text = respond::query_value(&query, "days");
+    let days = parse_days(Some(days_text.as_str()))?;
+    let from = respond::query_value(&query, "from");
+    let to = respond::query_value(&query, "to");
+    let options = ResourceResendOptions {
+        days,
+        from: (!from.trim().is_empty()).then_some(from),
+        to: (!to.trim().is_empty()).then_some(to),
+        jenis: respond::query_value(&query, "jenis"),
+        eselon: respond::query_value(&query, "eselon"),
+        tipe: respond::query_value(&query, "tipe"),
+        ..Default::default()
+    };
+    let service = ResourceResendService::new(SatusehatConfig::load());
+    let result = service.unsent(&options).await?;
+    Ok(respond::ok(result))
+}
+
+/// `POST /satusehat/resources/resend` — kirim ulang resource belum terkirim (tab Monitoring V2:
+/// Encounter/condition/.../Obat) untuk pilihan `items` atau semua sesuai filter.
+pub async fn resend_resources(
+    Extension(context): Extension<AuthContext>,
+    body: Bytes,
+) -> Result<Response, BridgeError> {
+    auth::require_admin(&context)?;
+    let data = respond::body_object(&body)?;
+    let days_text = respond::text_of(&data, "days");
+    let days = parse_days(Some(days_text.as_str()))?;
+    let from = respond::text_of(&data, "from");
+    let to = respond::text_of(&data, "to");
+    let limit = respond::text_of(&data, "limit")
+        .parse::<usize>()
+        .unwrap_or(25);
+    let delay_ms = respond::text_of(&data, "delay_ms")
+        .parse::<u64>()
+        .unwrap_or(1000)
+        .min(10_000);
+    let dry_run = data
+        .get("dry_run")
+        .map(crate::pacs::config::is_truthy)
+        .unwrap_or(false);
+    let allow_encounter = data
+        .get("buat_encounter")
+        .map(crate::pacs::config::is_truthy)
+        .unwrap_or(false);
+    let items = parse_resource_items(&data);
+
+    let service = ResourceResendService::new(SatusehatConfig::load());
+    let result = service
+        .resend(ResourceResendOptions {
+            days,
+            from: (!from.trim().is_empty()).then_some(from),
+            to: (!to.trim().is_empty()).then_some(to),
+            jenis: respond::text_of(&data, "jenis"),
+            eselon: respond::text_of(&data, "eselon"),
+            tipe: respond::text_of(&data, "tipe"),
+            limit,
+            dry_run,
+            delay_ms,
+            allow_encounter,
+            items,
+        })
+        .await?;
+
+    let mut event = Map::new();
+    event.insert("dry_run".to_owned(), json!(dry_run));
+    if let Some(tipe) = result.get("tipe") {
+        event.insert("tipe".to_owned(), tipe.clone());
+    }
+    for key in [
+        "total",
+        "skipped_cooldown",
+        "deferred_no_encounter",
+        "eligible",
+        "selected",
+        "sent",
+        "warning",
+        "failed",
+        "deferred",
+    ] {
+        if let Some(value) = result.get("summary").and_then(|summary| summary.get(key)) {
+            event.insert(key.to_owned(), value.clone());
+        }
+    }
+    audit::event(&context.actor(None), "satusehat.resend_resource", Some(&event));
+
+    Ok(respond::ok(result))
+}
+
+/// `POST /satusehat/resources/generate` — tombol **Generate Data** tab resource Monitoring V2:
+/// siapkan baris lokal `tra_*_satusehat` per kunjungan tanpa mengirim resource.
+pub async fn generate_resources(
+    Extension(context): Extension<AuthContext>,
+    body: Bytes,
+) -> Result<Response, BridgeError> {
+    auth::require_admin(&context)?;
+    let data = respond::body_object(&body)?;
+    let days_text = respond::text_of(&data, "days");
+    let days = parse_days(Some(days_text.as_str()))?;
+    let from = respond::text_of(&data, "from");
+    let to = respond::text_of(&data, "to");
+    let limit = respond::text_of(&data, "limit")
+        .parse::<usize>()
+        .unwrap_or(25);
+    let delay_ms = respond::text_of(&data, "delay_ms")
+        .parse::<u64>()
+        .unwrap_or(1000)
+        .min(10_000);
+    let dry_run = data
+        .get("dry_run")
+        .map(crate::pacs::config::is_truthy)
+        .unwrap_or(false);
+    let items = parse_resource_items(&data);
+
+    let service = ResourceGenerateService::new(SatusehatConfig::load());
+    let result = service
+        .generate(ResourceGenerateOptions {
+            days,
+            from: (!from.trim().is_empty()).then_some(from),
+            to: (!to.trim().is_empty()).then_some(to),
+            jenis: respond::text_of(&data, "jenis"),
+            eselon: respond::text_of(&data, "eselon"),
+            tipe: respond::text_of(&data, "tipe"),
+            mode: respond::text_of(&data, "mode"),
+            limit,
+            dry_run,
+            delay_ms,
+            items,
+        })
+        .await?;
+
+    let mut event = Map::new();
+    event.insert("dry_run".to_owned(), json!(dry_run));
+    if let Some(value) = result.get("tipe") {
+        event.insert("tipe".to_owned(), value.clone());
+    }
+    if let Some(value) = result.get("mode") {
+        event.insert("mode".to_owned(), value.clone());
+    }
+    for key in [
+        "total",
+        "skipped_cooldown",
+        "eligible",
+        "selected",
+        "generated",
+        "warning",
+        "failed",
+        "deferred",
+    ] {
+        if let Some(value) = result.get("summary").and_then(|summary| summary.get(key)) {
+            event.insert(key.to_owned(), value.clone());
+        }
+    }
+    audit::event(&context.actor(None), "satusehat.generate_resource", Some(&event));
+
+    Ok(respond::ok(result))
+}
+
+fn parse_resource_items(data: &Map<String, Value>) -> Vec<ResourceResendItem> {
+    data.get("items")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    let tipe = row
+                        .get("tipe")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .unwrap_or("")
+                        .to_owned();
+                    let regno = row
+                        .get("regno")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .unwrap_or("")
+                        .to_owned();
+                    if tipe.is_empty() || regno.is_empty() {
+                        None
+                    } else {
+                        Some(ResourceResendItem { tipe, regno })
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
 }
 
 fn parse_days(value: Option<&str>) -> Result<Option<u32>, BridgeError> {

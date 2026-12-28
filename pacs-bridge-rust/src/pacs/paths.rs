@@ -39,6 +39,18 @@ pub fn satusehat_state_file() -> PathBuf {
     data_dir().join("satusehat-sent.json")
 }
 
+pub fn resend_encounter_state_file() -> PathBuf {
+    data_dir().join("resend-encounters-state.json")
+}
+
+pub fn resend_resource_state_file() -> PathBuf {
+    data_dir().join("resend-resources-state.json")
+}
+
+pub fn generate_resource_state_file() -> PathBuf {
+    data_dir().join("generate-resources-state.json")
+}
+
 pub fn prognas_tb_file() -> PathBuf {
     data_dir().join("prognas-tb.json")
 }

@@ -1,7 +1,10 @@
 ﻿mod create_encounters;
+mod generate_resources;
 mod kfa_download;
 mod notify_studies;
 mod pull_santesrv1;
+mod resend_encounters;
+mod resend_resources;
 mod retry_eresume;
 mod send_satusehat;
 mod sync_gizi;
