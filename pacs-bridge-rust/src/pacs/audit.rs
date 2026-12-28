@@ -200,12 +200,15 @@ pub fn now_rfc3339() -> String {
 
 /// Format waktu lokal `YYYY-MM-DDTHH:MM:SS±HH:MM` tanpa menambah dependency `chrono`.
 fn chrono_like_now() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
+    rfc3339_from_unix(unix_seconds())
+}
 
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0) as i64;
+/// Format epoch detik menjadi `YYYY-MM-DDTHH:MM:SS±HH:MM` (waktu lokal, offset TZ aplikasi).
+/// `0`/negatif = string kosong.
+pub fn rfc3339_from_unix(seconds: i64) -> String {
+    if seconds <= 0 {
+        return String::new();
+    }
     let offset = tz_offset_seconds();
     let local = seconds + offset;
     let (year, month, day, hour, minute, second) = civil_from_unix(local);

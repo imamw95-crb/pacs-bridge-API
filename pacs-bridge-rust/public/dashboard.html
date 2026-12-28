@@ -1402,6 +1402,9 @@
         <option value="hiv-register">Register HIV</option>
         <option value="gizi">Instruksi Gizi</option>
         <option value="radiologi">ServiceRequest Radiologi</option>
+        <option value="resend_encounter">Kirim Ulang Encounter (SIMRS)</option>
+        <option value="resend_resource">Kirim Ulang Resource (SIMRS)</option>
+        <option value="generate_resource">Generate Data Resource (SIMRS)</option>
         <option value="worker">Worker (cron)</option>
       </select></div>
       <div><label for="logStatus">Status</label><select id="logStatus">
@@ -1409,6 +1412,7 @@
         <option value="success">Berhasil</option>
         <option value="failed">Gagal</option>
       </select></div>
+      <div style="min-width:220px"><label for="logSearch">Cari</label><input id="logSearch" placeholder="RM / Nama / Regno / pesan" style="width:100%"></div>
       <div><label for="logLimit">Jumlah</label><input id="logLimit" type="number" min="10" max="500" value="200" style="width:100px"></div>
       <div class="row" style="gap:6px"><button class="primary" id="btnLogRefresh">Refresh</button></div>
     </div>
@@ -1416,7 +1420,7 @@
     <div style="overflow:auto;max-height:56vh;border:1px solid var(--line);border-radius:8px">
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead><tr>
-          <th>Waktu</th><th>Resource</th><th>Pasien / RM</th><th>Aksi</th><th>HTTP</th>
+          <th>Waktu</th><th>Resource</th><th>Pasien / RM / Regno</th><th>Aksi</th><th>HTTP</th>
           <th>Status</th><th>Pesan</th><th>User</th>
         </tr></thead>
         <tbody id="logTbody"></tbody>
@@ -5072,14 +5076,17 @@ let pendingClearCallback = false;
       const res0 = ($('logResource') || {}).value || '';
       const st = ($('logStatus') || {}).value || '';
       const lim = ($('logLimit') || {}).value || '200';
+      const cari = (($('logSearch') || {}).value || '').trim();
       if (res0) qs.set('resource', res0);
       if (st) qs.set('status', st);
+      if (cari) qs.set('q', cari);
       if (lim) qs.set('limit', lim);
       const query = qs.toString();
       const res = await api('satusehat/log' + (query ? '?' + query : ''));
       logItems = res.items || [];
       const s = res.summary || {};
-      $('logSummary').textContent = 'Ditampilkan ' + (s.total || 0) + ' baris terbaru | Berhasil ' + (s.success || 0) + ' | Gagal ' + (s.failed || 0);
+      $('logSummary').textContent = 'Ditampilkan ' + (s.total || 0) + ' baris terbaru | Berhasil ' + (s.success || 0) + ' | Gagal ' + (s.failed || 0)
+        + (cari ? ' | cari "' + cari + '"' : '');
       logRender();
     } catch (err) {
       $('logSummary').textContent = '';
@@ -6366,6 +6373,12 @@ let pendingClearCallback = false;
     setIntegrationTab('log', false);
   });
   if ($('btnLogRefresh')) $('btnLogRefresh').addEventListener('click', logLoad);
+  if ($('logSearch')) $('logSearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      logLoad();
+    }
+  });
   if ($('btnRadFilter')) $('btnRadFilter').addEventListener('click', radLoad);
   if ($('btnRadSync')) $('btnRadSync').addEventListener('click', (e) => radSync(e.currentTarget));
   if ($('btnHivFilter')) $('btnHivFilter').addEventListener('click', hivLoad);

@@ -51,6 +51,10 @@ pub fn generate_resource_state_file() -> PathBuf {
     data_dir().join("generate-resources-state.json")
 }
 
+pub fn patient_directory_file() -> PathBuf {
+    data_dir().join("patient-directory.json")
+}
+
 pub fn prognas_tb_file() -> PathBuf {
     data_dir().join("prognas-tb.json")
 }

@@ -736,6 +736,8 @@ const RESEND_RETRY_FAILED_SECS: u64 = 6 * 3600;
 const RESEND_RETRY_FAILED_MAX_SECS: u64 = 7 * 24 * 3600;
 const RESEND_RETRY_ALREADY_SECS: u64 = 24 * 3600;
 const RESEND_STATE_MAX_AGE_SECS: u64 = 14 * 24 * 3600;
+/// Umur maksimum entri direktori pasien `REGNO -> {rm, nama}` (dipakai pencarian Log Kirim).
+const PATIENT_DIRECTORY_MAX_AGE_SECS: u64 = 30 * 24 * 3600;
 
 fn read_state_records(path: &std::path::Path) -> Map<String, Value> {
     let Some(raw) = std::fs::read_to_string(path).ok() else {
@@ -816,6 +818,77 @@ fn save_generate_resource_state(records: &Map<String, Value>) -> Result<(), Brid
     )
 }
 
+/// Direktori ringan `REGNO -> {rm, nama}` (`data/patient-directory.json`): dipakai Log Kirim
+/// supaya pencarian RM/nama juga menemukan baris kirim ulang yang sumbernya hanya regno
+/// (`pacs:resend-encounters`, `pacs:resend-resources`, `pacs:generate-resources`).
+pub(crate) fn patient_directory() -> Map<String, Value> {
+    read_state_records(&paths::patient_directory_file())
+}
+
+/// Simpan/merge `(regno, rm, nama)` ke direktori pasien; entri > 30 hari dibuang.
+pub(crate) fn remember_patient_directory(rows: &[(String, String, String)]) {
+    let now = audit::unix_seconds().max(0) as u64;
+    let mut state = patient_directory();
+    let mut changed = false;
+    for (regno, rm, nama) in rows {
+        let key = regno.trim().to_uppercase();
+        let rm = rm.trim();
+        let nama = nama.trim();
+        if key.is_empty() || (rm.is_empty() && nama.is_empty()) {
+            continue;
+        }
+        let previous = state.get(&key).cloned().unwrap_or(Value::Null);
+        let old_rm = text_of_map(Some(&previous), "rm");
+        let old_nama = text_of_map(Some(&previous), "nama");
+        let new_rm = if rm.is_empty() { old_rm } else { rm.to_owned() };
+        let new_nama = if nama.is_empty() {
+            old_nama
+        } else {
+            nama.to_owned()
+        };
+        let unchanged = match state.get(&key) {
+            Some(entry) => {
+                text_of_map(Some(entry), "rm") == new_rm
+                    && text_of_map(Some(entry), "nama") == new_nama
+            }
+            None => false,
+        };
+        if unchanged {
+            continue;
+        }
+        let mut entry = Map::new();
+        entry.insert("rm".to_owned(), json!(new_rm));
+        entry.insert("nama".to_owned(), json!(new_nama));
+        entry.insert("updated".to_owned(), json!(now));
+        state.insert(key, Value::Object(entry));
+        changed = true;
+    }
+    let before = state.len();
+    state.retain(|_, entry| {
+        let updated = entry.get("updated").and_then(value_u64).unwrap_or(0);
+        now.saturating_sub(updated) <= PATIENT_DIRECTORY_MAX_AGE_SECS
+    });
+    if changed || state.len() != before {
+        let _ = save_state_records(
+            &paths::patient_directory_file(),
+            &state,
+            "direktori pasien",
+        );
+    }
+}
+
+/// Isi `rm`/`nama` untuk sebuah regno dari direktori pasien (kosong bila tidak dikenal).
+pub(crate) fn patient_identity(regno: &str) -> (String, String) {
+    let directory = patient_directory();
+    match directory.get(&regno.trim().to_uppercase()) {
+        Some(entry) => (
+            text_of_map(Some(entry), "rm"),
+            text_of_map(Some(entry), "nama"),
+        ),
+        None => (String::new(), String::new()),
+    }
+}
+
 fn resend_cooldown_secs(entry: &Value) -> u64 {
     let action = text_of_map(Some(entry), "action");
     let system = entry.get("system").map(is_truthy).unwrap_or(false);
@@ -880,6 +953,14 @@ fn remember_resend_results(state: &mut Map<String, Value>, results: &[Value], no
             "message".to_owned(),
             json!(row.get("message").and_then(Value::as_str).unwrap_or("")),
         );
+        entry.insert(
+            "rm".to_owned(),
+            json!(row.get("rm").and_then(Value::as_str).unwrap_or("")),
+        );
+        entry.insert(
+            "nama".to_owned(),
+            json!(row.get("nama").and_then(Value::as_str).unwrap_or("")),
+        );
         state.insert(regno, Value::Object(entry));
     }
     state.retain(|_, entry| {
@@ -930,6 +1011,14 @@ fn remember_resource_results(state: &mut Map<String, Value>, results: &[Value], 
         entry.insert("action".to_owned(), json!(action));
         entry.insert("system".to_owned(), json!(system));
         entry.insert("message".to_owned(), json!(message));
+        entry.insert(
+            "rm".to_owned(),
+            json!(row.get("rm").and_then(Value::as_str).unwrap_or("")),
+        );
+        entry.insert(
+            "nama".to_owned(),
+            json!(row.get("nama").and_then(Value::as_str).unwrap_or("")),
+        );
         state.insert(key, Value::Object(entry));
         if step == "encounter" && action == "failed" {
             let enc_key = format!("ENC|{regno}");
@@ -1173,6 +1262,13 @@ impl EncounterResendService {
             }
         }
 
+        remember_patient_directory(
+            &by_regno
+                .values()
+                .map(|row| (row.regno.clone(), row.rm.clone(), row.nama.clone()))
+                .collect::<Vec<_>>(),
+        );
+
         let items: Vec<Value> = regnos
             .iter()
             .map(|regno| match by_regno.get(&regno.trim().to_uppercase()) {
@@ -1253,6 +1349,7 @@ impl EncounterResendService {
         let mut sent = 0usize;
         let mut already = 0usize;
         let mut failed = 0usize;
+        let directory = patient_directory();
 
         if options.dry_run {
             for regno in &selected {
@@ -1272,14 +1369,19 @@ impl EncounterResendService {
                     "already" => already += 1,
                     _ => failed += 1,
                 }
-                results.push(json!({
+                let mut row = json!({
                     "regno": regno,
                     "action": outcome.action,
                     "encounter_id": outcome.encounter_id,
                     "system": outcome.system,
                     "message": outcome.message,
                     "duration_ms": duration_ms,
-                }));
+                });
+                if let Some(entry) = directory.get(&regno.trim().to_uppercase()) {
+                    row["rm"] = json!(text_of_map(Some(entry), "rm"));
+                    row["nama"] = json!(text_of_map(Some(entry), "nama"));
+                }
+                results.push(row);
                 if index + 1 < selected.len() && options.delay_ms > 0 {
                     tokio::time::sleep(Duration::from_millis(options.delay_ms)).await;
                 }
@@ -1639,6 +1741,12 @@ impl ResourceResendService {
 
         let total = queue.len();
         let now = audit::unix_seconds().max(0) as u64;
+        remember_patient_directory(
+            &queue
+                .iter()
+                .map(|(_, row)| (row.regno.clone(), row.rm.clone(), row.nama.clone()))
+                .collect::<Vec<_>>(),
+        );
         let mut state = read_resource_resend_state();
         // Anti-loop: cooldown per `TIPE|REGNO`; bila langkah Encounter belum lama gagal
         // (`ENC|REGNO`) semua tipe untuk regno itu ikut dilewati. Regno yang baru saja
@@ -1740,6 +1848,8 @@ impl ResourceResendService {
                 results.push(json!({
                     "tipe": kind.tipe,
                     "regno": regno,
+                    "rm": row.rm,
+                    "nama": row.nama,
                     "id_encounter": encounter_id,
                     "action": outcome.action,
                     "system": outcome.system,
@@ -1970,6 +2080,12 @@ impl ResourceGenerateService {
 
         let total = queue.len();
         let now = audit::unix_seconds().max(0) as u64;
+        remember_patient_directory(
+            &queue
+                .iter()
+                .map(|(_, row)| (row.regno.clone(), row.rm.clone(), row.nama.clone()))
+                .collect::<Vec<_>>(),
+        );
         let mut state = read_generate_resource_state();
         let mut skipped_cooldown = 0usize;
         if !explicit {
@@ -2022,6 +2138,8 @@ impl ResourceGenerateService {
                 results.push(json!({
                     "tipe": kind.tipe,
                     "regno": regno,
+                    "rm": row.rm,
+                    "nama": row.nama,
                     "id_encounter": row.id_encounter,
                     "action": outcome.action,
                     "system": outcome.system,

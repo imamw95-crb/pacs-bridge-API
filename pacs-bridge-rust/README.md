@@ -606,16 +606,23 @@ status di `data/*.json`; worker cron berbagi flock global `/tmp/pacs-satusehat-w
   tidak ditemukan, diagnosa ICD-10 kosong, duplikat, KFA belum dipetakan — lihat
   `src/pacs/retry.rs`) supaya kuota tidak habis & log tidak menumpuk. Record tetap `error`
   sampai data SIMRS diperbaiki lalu di-Sync manual/otomatis saat data berubah.
-- **API**: `GET /satusehat/log?resource=&status=&limit=` (manager) — menggabungkan log per record
+- **API**: `GET /satusehat/log?resource=&status=&q=&limit=` (manager) — menggabungkan log per record
   dari store JSON (`e-resume.json`, `immunization.json`, `prognas-tb.json`, `medication.json`
   termasuk MedicationStatement RM Digital, `hiv-register.json`, `gizi-orders.json`,
-  `radiologi-service-requests.json`) dengan event worker dari `data/audit.log`
+  `radiologi-service-requests.json`), hasil kirim ulang dari state worker
+  (`resend-encounters-state.json`, `resend-resources-state.json`,
+  `generate-resources-state.json`), dan event worker dari `data/audit.log`
   (`satusehat.send`, `*.auto_sync`). `resource` = `e-resume`/`immunization`/`prognas-tb`/
-  `medication`/`medication_statement`/`hiv-register`/`gizi`/`radiologi`/`worker`;
-  `status` = `success`/`failed`; `limit` 1-500 (default 200, urut terbaru).
+  `medication`/`medication_statement`/`hiv-register`/`gizi`/`radiologi`/`resend_encounter`/
+  `resend_resource`/`generate_resource`/`worker`;
+  `status` = `success`/`failed`; `q` = cari (RM / nama / regno / tipe / pesan, semua kata);
+  `limit` 1-500 (default 200, urut terbaru). Entri kirim ulang berisi `regno` (+ `detail` =
+  tipe resource), `action`, `status`, `message` alasan terakhir dari SATUSEHAT/SIMRS; kunci
+  cooldown `ENC|REGNO` tidak ditampilkan.
 - **Respons**: `{"summary":{"total","success","failed"},"items":[{ts,resource,resource_label,rm,
   nama,regno,detail,action,http_status,status,message,user,ref_id}]}`.
-- **UI**: tab **Log Kirim** di halaman Integrasi SatuSehat (filter resource/status/jumlah + Refresh).
+- **UI**: tab **Log Kirim** di halaman Integrasi SatuSehat (filter resource/status/jumlah + kotak
+  **Cari** RM / Nama / Regno / pesan + Refresh). Enter di kotak cari langsung memuat ulang.
 - **Kelompok error**: `GET /satusehat/log/errors?resource=&days=7&limit=12` — log gagal
   dikelompokkan per pola pesan (UUID/tanggal/angka panjang/isi tanda kutip jadi placeholder
   `<uuid>`/`<date>`/`<n>`/`<str>`), berisi `count`, `records`, `http_status`, `last_seen`,

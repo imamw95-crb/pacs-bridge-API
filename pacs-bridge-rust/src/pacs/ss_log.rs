@@ -117,6 +117,12 @@ pub fn recent(resource: &str, status: &str, query: &str, limit: usize) -> Vec<Va
         }
     }
 
+    entries.extend(resend_log_entries(
+        &resource_filter,
+        &status_filter,
+        &needles,
+    ));
+
     if resource_filter.is_empty() || resource_filter == "worker" {
         let audit_rows = audit::tail(2000, &[]);
         for row in audit_rows {
@@ -185,6 +191,129 @@ pub fn recent(resource: &str, status: &str, query: &str, limit: usize) -> Vec<Va
     });
     entries.truncate(limit);
     entries
+}
+
+/// Entri log kirim ulang dari state worker (`data/resend-*-state.json` / `generate-resources`),
+/// per regno (atau `TIPE|REGNO`), supaya pencarian nomor regno / tipe di Log Kirim
+/// menampilkan hasil percobaan terakhirnya (termasuk alasan ditolak SATUSEHAT).
+fn resend_log_entries(resource_filter: &str, status_filter: &str, needles: &[String]) -> Vec<Value> {
+    let sources: [(&str, &str, std::path::PathBuf, bool); 3] = [
+        (
+            "resend_encounter",
+            "Kirim Ulang Encounter (SIMRS)",
+            paths::resend_encounter_state_file(),
+            false,
+        ),
+        (
+            "resend_resource",
+            "Kirim Ulang Resource (SIMRS)",
+            paths::resend_resource_state_file(),
+            true,
+        ),
+        (
+            "generate_resource",
+            "Generate Data Resource (SIMRS)",
+            paths::generate_resource_state_file(),
+            true,
+        ),
+    ];
+    let mut entries: Vec<Value> = Vec::new();
+    let directory = crate::pacs::satusehat::patient_directory();
+    for (key, label, path, per_tipe) in sources {
+        if !resource_filter.is_empty() && resource_filter != key {
+            continue;
+        }
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(store) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let Some(records) = store.get("records").and_then(Value::as_object) else {
+            continue;
+        };
+        for (record_key, entry) in records {
+            entries.extend(resend_state_entries(
+                key,
+                label,
+                record_key,
+                entry,
+                per_tipe,
+                &directory,
+                status_filter,
+                needles,
+            ));
+        }
+    }
+    entries
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resend_state_entries(
+    resource: &str,
+    label: &str,
+    record_key: &str,
+    entry: &Value,
+    per_tipe: bool,
+    directory: &serde_json::Map<String, Value>,
+    status_filter: &str,
+    needles: &[String],
+) -> Option<Value> {
+    let (tipe, regno) = if per_tipe {
+        match record_key.split_once('|') {
+            Some((tipe, regno)) => (tipe.to_owned(), regno.to_owned()),
+            None => (String::new(), record_key.to_owned()),
+        }
+    } else {
+        (String::new(), record_key.to_owned())
+    };
+    // `ENC|REGNO` hanya penanda cooldown langkah Encounter, bukan hasil kirim.
+    if tipe.eq_ignore_ascii_case("ENC") {
+        return None;
+    }
+    let action = text(entry, "action");
+    let status = match action.as_str() {
+        "sent" | "already" | "warning" => "success",
+        _ => "failed",
+    };
+    if !status_filter.is_empty() && status_filter != status {
+        return None;
+    }
+    let mut rm = text(entry, "rm");
+    let mut nama = text(entry, "nama");
+    if rm.is_empty() && nama.is_empty() {
+        if let Some(found) = directory.get(&regno.to_uppercase()) {
+            rm = text(found, "rm");
+            nama = text(found, "nama");
+        }
+    }
+    let message = text(entry, "message");
+    if !needles.is_empty() {
+        let hay = format!("{regno} {rm} {nama} {tipe} {action} {message}").to_lowercase();
+        if !needles.iter().all(|token| hay.contains(token.as_str())) {
+            return None;
+        }
+    }
+    let last_attempt = entry
+        .get("last_attempt")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as i64;
+    Some(json!({
+        "ts": audit::rfc3339_from_unix(last_attempt),
+        "source": "resend",
+        "resource": resource,
+        "resource_label": label,
+        "rm": rm,
+        "nama": nama,
+        "regno": regno,
+        "detail": tipe,
+        "action": action,
+        "http_status": Value::Null,
+        "status": status,
+        "message": message,
+        "user": "",
+        "ref_id": "",
+    }))
 }
 
 fn is_satusehat_event(event: &str) -> bool {
@@ -944,6 +1073,74 @@ mod tests {
         assert!(is_satusehat_event("radiologi.auto_sync"));
         assert!(!is_satusehat_event("request"));
         assert!(!is_satusehat_event("auth.login"));
+    }
+
+    #[test]
+    fn resend_state_entries_are_searchable_by_regno() {
+        use super::resend_state_entries;
+        use serde_json::json;
+        let entry = json!({
+            "attempts": 1,
+            "last_attempt": 1_798_400_017u64,
+            "action": "failed",
+            "system": false,
+            "message": "Ditolak SATUSEHAT: Element not found: Encounter.diagnosis (RuleNumber: 10457)"
+        });
+        let none: Vec<String> = Vec::new();
+        let empty = serde_json::Map::new();
+        let found = resend_state_entries(
+            "resend_encounter",
+            "Kirim Ulang Encounter (SIMRS)",
+            "A261209862",
+            &entry,
+            false,
+            &empty,
+            "",
+            &none,
+        )
+        .expect("entri log");
+        assert_eq!(found["regno"], "A261209862");
+        assert_eq!(found["status"], "failed");
+        assert_eq!(found["ts"], "2026-12-28T02:33:37+07:00");
+        // Pencarian `reg` + kata di pesan: semua token harus cocok (case-insensitive).
+        let hit = vec!["a261209862".to_owned(), "diagnosis".to_owned()];
+        assert!(resend_state_entries("resend_encounter", "x", "A261209862", &entry, false, &empty, "", &hit).is_some());
+        let miss = vec!["a261209862".to_owned(), "tidakada".to_owned()];
+        assert!(resend_state_entries("resend_encounter", "x", "A261209862", &entry, false, &empty, "", &miss).is_none());
+        // Nama/RM dari direktori pasien: pencarian nama (mis. `riswen`) menemukan regno tsb.
+        let mut directory = serde_json::Map::new();
+        directory.insert(
+            "A261209862".to_owned(),
+            json!({"rm": "A023080", "nama": "RISWEN BINTI KASRI"}),
+        );
+        let by_name = vec!["riswen".to_owned()];
+        let found_by_name = resend_state_entries("resend_encounter", "x", "A261209862", &entry, false, &directory, "", &by_name)
+            .expect("cari nama");
+        assert_eq!(found_by_name["rm"], "A023080");
+        assert_eq!(found_by_name["nama"], "RISWEN BINTI KASRI");
+        assert!(resend_state_entries("resend_encounter", "x", "A261209862", &entry, false, &directory, "", &["a023080".to_owned()]).is_some());
+        // RM/nama yang tersimpan di entry (hasil run terbaru) dipakai sebelum direktori.
+        let named = json!({
+            "attempts": 1,
+            "last_attempt": 1_798_400_017u64,
+            "action": "failed",
+            "message": "gagal",
+            "rm": "B999",
+            "nama": "NAMA DARI STATE"
+        });
+        let from_state = resend_state_entries("resend_encounter", "x", "A261209862", &named, false, &directory, "", &none)
+            .expect("state");
+        assert_eq!(from_state["nama"], "NAMA DARI STATE");
+        // `ENC|REGNO` hanya penanda cooldown langkah Encounter → tidak ikut log.
+        assert!(resend_state_entries("resend_resource", "x", "ENC|A261209862", &entry, true, &empty, "", &none).is_none());
+        // `TIPE|REGNO` untuk resource/generate: tipe masuk kolom detail, filter status dihormati.
+        let ok_entry = json!({"action": "sent", "last_attempt": 1_798_400_017u64, "message": "ok"});
+        let ok = resend_state_entries("resend_resource", "x", "CONDITION|A261208096", &ok_entry, true, &empty, "success", &none)
+            .expect("sukses");
+        assert_eq!(ok["regno"], "A261208096");
+        assert_eq!(ok["detail"], "CONDITION");
+        assert_eq!(ok["status"], "success");
+        assert!(resend_state_entries("resend_resource", "x", "CONDITION|A261208096", &ok_entry, true, &empty, "failed", &none).is_none());
     }
 
     #[test]

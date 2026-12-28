@@ -307,8 +307,11 @@ Dari `deploy/cron-pacs-satusehat-rust` dan `deploy/cron-pacs-prognas-rust`:
 
 - `GET /satusehat/summary` (`require_staff`) — jumlah terkirim/gagal/menunggu per resource +
   status KFA.
-- `GET /satusehat/log`, `GET /satusehat/log/errors` (`require_staff`) — gabungan log per record
-  dari JSON store dan event worker dari `data/audit.log`.
+- `GET /satusehat/log?resource=&status=&q=&limit=` (`require_staff`) — gabungan log per record
+  dari JSON store, hasil kirim ulang dari state worker (`data/resend-encounters-state.json`,
+  `resend-resources-state.json`, `generate-resources-state.json`), dan event worker dari
+  `data/audit.log`. `q` mencari RM / nama / regno / tipe / pesan (semua kata harus cocok,
+  case-insensitive). `GET /satusehat/log/errors` (`require_staff`) mengelompokkan log gagal.
 - `GET /satusehat/workers?limit=` (`require_staff`, default 15, max 50) — status semua worker
   cron yang dikenal (`satusehat.send`, `e_resume.auto_sync`, `prognas_tb.auto_sync`,
   `immunization.auto_sync`, `medication.auto_sync`, `hiv.auto_sync`, `gizi.auto_sync`,
