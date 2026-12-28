@@ -877,18 +877,6 @@ pub(crate) fn remember_patient_directory(rows: &[(String, String, String)]) {
     }
 }
 
-/// Isi `rm`/`nama` untuk sebuah regno dari direktori pasien (kosong bila tidak dikenal).
-pub(crate) fn patient_identity(regno: &str) -> (String, String) {
-    let directory = patient_directory();
-    match directory.get(&regno.trim().to_uppercase()) {
-        Some(entry) => (
-            text_of_map(Some(entry), "rm"),
-            text_of_map(Some(entry), "nama"),
-        ),
-        None => (String::new(), String::new()),
-    }
-}
-
 fn resend_cooldown_secs(entry: &Value) -> u64 {
     let action = text_of_map(Some(entry), "action");
     let system = entry.get("system").map(is_truthy).unwrap_or(false);

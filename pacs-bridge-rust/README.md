@@ -617,8 +617,10 @@ status di `data/*.json`; worker cron berbagi flock global `/tmp/pacs-satusehat-w
   `resend_resource`/`generate_resource`/`worker`;
   `status` = `success`/`failed`; `q` = cari (RM / nama / regno / tipe / pesan, semua kata);
   `limit` 1-500 (default 200, urut terbaru). Entri kirim ulang berisi `regno` (+ `detail` =
-  tipe resource), `action`, `status`, `message` alasan terakhir dari SATUSEHAT/SIMRS; kunci
-  cooldown `ENC|REGNO` tidak ditampilkan.
+  tipe resource), `rm`/`nama` (dari state atau `data/patient-directory.json`, cache
+  `REGNO -> {rm, nama}` yang diisi worker kirim ulang/generate & daftar monitoring), `action`,
+  `status`, `message` alasan terakhir dari SATUSEHAT/SIMRS; kunci cooldown `ENC|REGNO` tidak
+  ditampilkan.
 - **Respons**: `{"summary":{"total","success","failed"},"items":[{ts,resource,resource_label,rm,
   nama,regno,detail,action,http_status,status,message,user,ref_id}]}`.
 - **UI**: tab **Log Kirim** di halaman Integrasi SatuSehat (filter resource/status/jumlah + kotak

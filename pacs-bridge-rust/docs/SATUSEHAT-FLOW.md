@@ -311,7 +311,10 @@ Dari `deploy/cron-pacs-satusehat-rust` dan `deploy/cron-pacs-prognas-rust`:
   dari JSON store, hasil kirim ulang dari state worker (`data/resend-encounters-state.json`,
   `resend-resources-state.json`, `generate-resources-state.json`), dan event worker dari
   `data/audit.log`. `q` mencari RM / nama / regno / tipe / pesan (semua kata harus cocok,
-  case-insensitive). `GET /satusehat/log/errors` (`require_staff`) mengelompokkan log gagal.
+  case-insensitive). Nama/RM entri kirim ulang diambil dari state atau cache
+  `data/patient-directory.json` (`REGNO -> {rm, nama}`, diisi worker kirim ulang/generate dan
+  daftar monitoring; umur entri 30 hari). `GET /satusehat/log/errors` (`require_staff`)
+  mengelompokkan log gagal.
 - `GET /satusehat/workers?limit=` (`require_staff`, default 15, max 50) — status semua worker
   cron yang dikenal (`satusehat.send`, `e_resume.auto_sync`, `prognas_tb.auto_sync`,
   `immunization.auto_sync`, `medication.auto_sync`, `hiv.auto_sync`, `gizi.auto_sync`,
