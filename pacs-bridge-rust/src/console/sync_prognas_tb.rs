@@ -43,7 +43,7 @@ pub async fn sync_prognas_tb(
         let num = |key: &str| result.get(key).and_then(Value::as_u64).unwrap_or(0);
         if !quiet || num("linked") > 0 || num("failed") > 0 {
             let (year, month, day, hour, minute, second) = audit::local_parts();
-            console.line(format!(
+            crate::console::summary_line(console, format!(
                 "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] tautkan Encounter.episodeOfCare: total={} linked={} dilewati={} gagal={}",
                 num("total"),
                 num("linked"),
@@ -114,7 +114,7 @@ pub async fn sync_prognas_tb(
 
     if !quiet || imported > 0 || synced > 0 || failed > 0 {
         let (year, month, day, hour, minute, second) = audit::local_parts();
-        console.line(format!(
+        crate::console::summary_line(console, format!(
             "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] prognas-tb: rows={rows} baru={imported} rencana_baru={would_import} sudah_terkirim={existing} terkirim={synced} gagal={failed}{}",
             if dry_run { " (dry-run)" } else { "" }
         ));

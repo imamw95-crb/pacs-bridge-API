@@ -51,7 +51,7 @@ pub async fn sync_gizi(
         let failed = num("failed");
         if !quiet || synced > 0 || failed > 0 {
             let (year, month, day, hour, minute, second) = audit::local_parts();
-            console.line(format!(
+            crate::console::summary_line(console, format!(
                 "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] resync gizi (NutritionOrder): total={} terkirim={synced} gagal={failed}",
                 num("total")
             ));
@@ -109,7 +109,7 @@ pub async fn sync_gizi(
         .unwrap_or(0);
     if !quiet || synced > 0 || failed > 0 {
         let (year, month, day, hour, minute, second) = audit::local_parts();
-        console.line(format!(
+        crate::console::summary_line(console, format!(
             "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] gizi: fetched={fetched} baru={inserted} terkirim={synced} gagal={failed}{}",
             if dry_run { " (dry-run)" } else { "" }
         ));

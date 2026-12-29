@@ -196,10 +196,13 @@ pub async fn notify_studies(
 
     if quiet {
         if sent > 0 || failed > 0 {
-            console.line(format!(
-                "{} notify: {sent} terkirim, {failed} gagal",
-                crate::pacs::audit::now_rfc3339()
-            ));
+            crate::console::summary_line(
+                console,
+                format!(
+                    "{} notify: {sent} terkirim, {failed} gagal",
+                    crate::pacs::audit::now_rfc3339()
+                ),
+            );
         }
     } else {
         console.line(format!("selesai: {sent} callback terkirim, {failed} gagal"));

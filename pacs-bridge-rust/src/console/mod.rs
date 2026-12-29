@@ -1,4 +1,6 @@
 ﻿mod create_encounters;
+mod summary;
+pub(crate) use summary::summary_line;
 mod generate_resources;
 mod kfa_download;
 mod notify_studies;

@@ -21,7 +21,7 @@ pub async fn kfa_download(console: &mut Console) -> laravel::Result<u8> {
         Ok(result) => {
             let num = |key: &str| result.get(key).and_then(|value| value.as_u64()).unwrap_or(0);
             let (year, month, day, hour, minute, second) = audit::local_parts();
-            console.line(format!(
+            crate::console::summary_line(console, format!(
                 "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] kfa-master: total={} halaman={} bytes={}",
                 num("total"),
                 num("pages"),

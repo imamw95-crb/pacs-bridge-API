@@ -119,7 +119,7 @@ pub async fn resend_resources(
 
     if !quiet || sent > 0 || warning > 0 || failed > 0 {
         let (year, month, day, hour, minute, second) = audit::local_parts();
-        console.line(format!(
+        crate::console::summary_line(console, format!(
             "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] resend-resources: belum-terkirim={total} cooldown={skipped_cooldown} tanpa-encounter={deferred_no_encounter} siap={eligible} dipilih={selected} terkirim={sent} peringatan={warning} gagal={failed} ditunda={deferred}{}",
             if dry_run { " (dry-run)" } else { "" }
         ));

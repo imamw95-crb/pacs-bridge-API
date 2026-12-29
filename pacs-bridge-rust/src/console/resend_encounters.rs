@@ -96,7 +96,7 @@ pub async fn resend_encounters(
 
     if !quiet || sent > 0 || failed > 0 {
         let (year, month, day, hour, minute, second) = audit::local_parts();
-        console.line(format!(
+        crate::console::summary_line(console, format!(
             "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] resend-encounters: belum-terkirim={total} cooldown={skipped_cooldown} siap={eligible} dipilih={selected} terkirim={sent} sudah={already} gagal={failed} ditunda={deferred}{}",
             if dry_run { " (dry-run)" } else { "" }
         ));

@@ -273,7 +273,7 @@ fn days_in_month(year: i32, month: u32) -> u32 {
 
 fn log_line(console: &mut Console, message: &str) {
     let (year, month, day, hour, minute, second) = crate::pacs::audit::local_parts();
-    console.line(format!(
+    crate::console::summary_line(console, format!(
         "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] {message}"
     ));
 }

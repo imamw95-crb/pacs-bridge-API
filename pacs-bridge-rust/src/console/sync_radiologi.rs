@@ -55,7 +55,7 @@ pub async fn sync_radiologi(
     let failed = num("failed");
     if !quiet || synced > 0 || failed > 0 {
         let (year, month, day, hour, minute, second) = audit::local_parts();
-        console.line(format!(
+        crate::console::summary_line(console, format!(
             "[{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}] radiologi: total={} terkirim={synced} gagal={failed}{}",
             num("total"),
             if dry_run { " (dry-run)" } else { "" }
