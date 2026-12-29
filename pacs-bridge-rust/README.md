@@ -589,7 +589,7 @@ dan diagram [docs/satusehat-flow.svg](docs/satusehat-flow.svg).
 | Peran / jalur | Kirim SatuSehat | Baca ringkasan/log |
 |---|---|---|
 | Manager (`admin`, sesi login) | ✅ `POST /satusehat/send`, semua tab & endpoint sync per resource (`require_admin`) | ✅ |
-| Operator (sesi login) | ❌ `403`; menu Integrasi SatuSehat tidak tampil | ✅ `/satusehat/summary`, `/satusehat/log`, `/satusehat/log/errors`, `/satusehat/workers` (`require_staff`) |
+| Operator (sesi login) | ❌ `403`; menu Integrasi SatuSehat tidak tampil | ✅ `/satusehat/summary`, `/satusehat/report`, `/satusehat/log`, `/satusehat/log/errors`, `/satusehat/workers` (`require_staff`) |
 | Perawat (sesi login) | ❌ | ❌ (hanya hasil USG) |
 | `X-API-Key` (SIMRS/MCP) | ❌ (`require_admin` khusus sesi manager) | ✅ endpoint `require_staff` |
 | Cron / console (`pacs:*`) | ✅ `pacs:send-satusehat`, `pacs:sync-*` (audit `via=console`) | — |
@@ -644,6 +644,16 @@ status di `data/*.json`; worker cron berbagi flock global `/tmp/pacs-satusehat-w
   **Status Worker Cron** di ringkasan halaman Integrasi SatuSehat (badge berhasil/gagal/belum
   jalan + jadwal + "X jam lalu" + jumlah run) — contoh kasus nyata: queue radiologi tersangkut
   terlihat dari worker yang statusnya `failed` lama tidak berubah.
+- **Laporan pengiriman & persentase**: `GET /satusehat/report?days=30` (`require_staff`) —
+  merekap store JSON lokal untuk `days` hari terakhir (`window.from`..`window.to`, `YYYY-MM-DD`)
+  menjadi `summary` + `resources` + `penjamin`. Tiap baris berisi `sent`, `failed`, `waiting`,
+  `total`, dan `sent_pct`/`failed_pct`/`waiting_pct` (persentase dari **total** data, termasuk
+  yang masih menunggu). Baris `resources` sama dengan `GET /satusehat/summary` yang difilter
+  tanggal kunjungan (`tanggal`/`tanggal_reg`/`study_date`; `imaging_study` memakai `study_date`
+  di `satusehat-sent.json`); `penjamin` berisi rincian per penjamin E-Resume (kolom `eselon`,
+  mis. `BPJS KESEHATAN`, asuransi, `PIII CASH`) dan Instruksi Gizi (kolom `penjamin`),
+  masing-masing dengan persentase. Tersedia di dashboard: tab **Laporan** halaman Integrasi
+  SatuSehat (rentang hari default 30 + tombol **Muat laporan**).
 - **Pencarian**: `GET /satusehat/log?q=` mencocokkan RM/regno/nama/detail/pesan/UUID (semua kata
   harus cocok). Ketiga endpoint log/summary boleh diakses **sesi manager/operator atau
   `X-API-Key`** (`require_staff`, dipakai MCP `pacs-satusehat-log`); menu

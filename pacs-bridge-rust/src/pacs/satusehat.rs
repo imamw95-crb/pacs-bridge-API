@@ -7081,7 +7081,7 @@ pub(crate) fn date_window(days: u32) -> (String, String) {
     )
 }
 
-fn subtract_days(mut year: i32, mut month: u32, mut day: u32, count: u32) -> (i32, u32, u32) {
+pub(crate) fn subtract_days(mut year: i32, mut month: u32, mut day: u32, count: u32) -> (i32, u32, u32) {
     for _ in 0..count {
         if day > 1 {
             day -= 1;

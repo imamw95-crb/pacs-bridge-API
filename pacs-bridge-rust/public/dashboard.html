@@ -490,6 +490,24 @@
   #sslogtb .pt-badge { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
   #sslogtb .pt-badge.ok { background: #dcfce7; color: #166534; }
   #sslogtb .pt-badge.err { background: #fee2e2; color: #991b1b; }
+  #sslaporantb .pt-tools { margin: 14px 0 10px; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  #sslaporantb .pt-tools label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 3px; }
+  #sslaporantb .pt-tools input, #sslaporantb .pt-tools select { font-size: 12.5px; padding: 6px 8px; }
+  #sslaporantb .rep-totals { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 4px 0 4px; }
+  #sslaporantb .rep-total {
+    display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 11px; background: #f8fafc; font-size: 11.5px; color: var(--muted);
+  }
+  #sslaporantb .rep-total strong { font-size: 12.5px; }
+  #sslaporantb .rep-sec-title { margin: 16px 0 6px; font-size: 13.5px; font-weight: 650; }
+  #sslaporantb .rep-table-wrap { overflow: auto; max-height: 46vh; border: 1px solid var(--line); border-radius: 8px; }
+  #sslaporantb table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #sslaporantb table th { position: sticky; top: 0; background: #f7f9fc; z-index: 1; white-space: nowrap; font-weight: 600; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  #sslaporantb table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #sslaporantb table th.num, #sslaporantb table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #sslaporantb .rep-pct-ok { color: var(--ok); font-weight: 650; }
+  #sslaporantb .rep-pct-bad { color: var(--danger); font-weight: 650; }
+  #sslaporantb .rep-pct-wait { color: #92400e; font-weight: 650; }
   #prognastb .pt-detail, #eresume .pt-detail { background: #fbfcfe; padding: 10px 12px; font-size: 12px; }
   #prognastb .pt-detail table, #eresume .pt-detail table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
   #prognastb .pt-detail th, #prognastb .pt-detail td, #eresume .pt-detail th, #eresume .pt-detail td { border: 1px solid var(--line); padding: 4px 6px; text-align: left; }
@@ -1145,6 +1163,7 @@
       <button type="button" class="int-tab" id="intTabGizi" data-tab="gizi">Instruksi Gizi</button>
       <button type="button" class="int-tab" id="intTabRadiologi" data-tab="radiologi">Radiologi</button>
       <button type="button" class="int-tab" id="intTabLog" data-tab="log">Log Kirim</button>
+      <button type="button" class="int-tab" id="intTabLaporan" data-tab="laporan">Laporan</button>
     </div>
   </section>
 
@@ -1425,6 +1444,42 @@
         </tr></thead>
         <tbody id="logTbody"></tbody>
       </table>
+    </div>
+  </div>
+</div>
+
+<!-- ============ LAPORAN PENGIRIMAN SATUSEHAT ============ -->
+<div id="sslaporantb" class="int-panel" style="display:none">
+  <div class="card">
+    <div class="row">
+      <div>
+        <h3>Laporan Pengiriman SatuSehat</h3>
+        <div class="muted">Persentase terkirim / gagal / menunggu per resource dan per penjamin (eselon E-Resume &amp; penjamin Instruksi Gizi) untuk periode terakhir. Persentase dihitung dari total data (termasuk yang masih menunggu).</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="tag">Laporan &amp; Persentase</span>
+    </div>
+    <div class="row pt-tools">
+      <div><label for="repDays">Rentang hari</label><input id="repDays" type="number" min="1" max="365" value="30" style="width:90px"></div>
+      <div class="row" style="gap:6px"><button class="primary" id="btnRepLoad">↻ Muat laporan</button></div>
+      <span id="repMeta" class="muted" style="font-size:12px"></span>
+    </div>
+    <div id="repTotals" class="rep-totals"></div>
+    <h4 class="rep-sec-title">Per Resource</h4>
+    <div class="rep-table-wrap">
+      <table>
+        <thead><tr>
+          <th>Resource</th><th class="num">Total</th><th class="num">Terkirim</th><th class="num">% Kirim</th>
+          <th class="num">Gagal</th><th class="num">% Gagal</th><th class="num">Menunggu</th><th class="num">% Menunggu</th>
+        </tr></thead>
+        <tbody id="repResourceTbody"></tbody>
+      </table>
+    </div>
+    <div id="repPenjamin"></div>
+    <div class="muted" style="font-size:12px;margin-top:10px">
+      Sumber data: file lokal bridge (<code>data/*.json</code>) untuk periode berdasarkan tanggal kunjungan/pemeriksaan
+      (<code>tanggal</code> / <code>tanggal_reg</code> / <code>study_date</code>). Penjamin E-Resume = kolom <code>eselon</code>,
+      penjamin Instruksi Gizi = kolom <code>penjamin</code> SIMRS.
     </div>
   </div>
 </div>
@@ -5097,6 +5152,75 @@ let pendingClearCallback = false;
     await logLoad();
   }
 
+  /* ---------- laporan pengiriman satusehat ---------- */
+  function repPct(value) {
+    const n = Number(value);
+    if (!isFinite(n)) return '0,0%';
+    return n.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  }
+  function repRow(name, r) {
+    return '<tr>' +
+      '<td>' + esc(name) + '</td>' +
+      '<td class="num">' + esc(r.total || 0) + '</td>' +
+      '<td class="num">' + esc(r.sent || 0) + '</td>' +
+      '<td class="num rep-pct-ok">' + esc(repPct(r.sent_pct)) + '</td>' +
+      '<td class="num">' + esc(r.failed || 0) + '</td>' +
+      '<td class="num rep-pct-bad">' + esc(repPct(r.failed_pct)) + '</td>' +
+      '<td class="num">' + esc(r.waiting || 0) + '</td>' +
+      '<td class="num rep-pct-wait">' + esc(repPct(r.waiting_pct)) + '</td>' +
+      '</tr>';
+  }
+  function repRenderPenjamin(sections) {
+    const el = $('repPenjamin');
+    if (!el) return;
+    if (!Array.isArray(sections) || !sections.length) { el.innerHTML = ''; return; }
+    const head = '<thead><tr>' +
+      '<th>Penjamin / Eselon</th><th class="num">Total</th><th class="num">Terkirim</th><th class="num">% Kirim</th>' +
+      '<th class="num">Gagal</th><th class="num">% Gagal</th><th class="num">Menunggu</th><th class="num">% Menunggu</th>' +
+      '</tr></thead>';
+    el.innerHTML = sections.map((sec) => {
+      const rows = Array.isArray(sec.items) ? sec.items : [];
+      const body = rows.length
+        ? rows.map((r) => repRow(r.penjamin || '(Tidak diisi)', r)).join('')
+        : '<tr><td colspan="8" class="muted">Belum ada data penjamin pada periode ini.</td></tr>';
+      return '<h4 class="rep-sec-title">Per Penjamin — ' + esc(sec.label || sec.key || '') + '</h4>' +
+        '<div class="rep-table-wrap"><table>' + head + '<tbody>' + body + '</tbody></table></div>';
+    }).join('');
+  }
+  async function repLoad() {
+    const meta = $('repMeta');
+    if (meta) meta.textContent = 'Memuat laporan...';
+    try {
+      const input = $('repDays');
+      const days = Math.min(365, Math.max(1, parseInt((input || {}).value, 10) || 30));
+      if (input) input.value = String(days);
+      const data = await api('satusehat/report?days=' + days);
+      const win = data.window || {};
+      const resources = Array.isArray(data.resources) ? data.resources : [];
+      const sum = data.summary || {};
+      if (meta) meta.textContent = 'Periode ' + (win.from || '—') + ' s/d ' + (win.to || '—') + ' (' + (win.days || days) + ' hari)';
+      if ($('repTotals')) {
+        $('repTotals').innerHTML =
+          '<span class="rep-total">Total Entri <strong>' + esc(sum.total || 0) + '</strong></span>' +
+          '<span class="rep-total">Terkirim <strong class="rep-pct-ok">' + esc(sum.sent || 0) + ' (' + esc(repPct(sum.sent_pct)) + ')</strong></span>' +
+          '<span class="rep-total">Gagal <strong class="rep-pct-bad">' + esc(sum.failed || 0) + ' (' + esc(repPct(sum.failed_pct)) + ')</strong></span>' +
+          '<span class="rep-total">Menunggu <strong class="rep-pct-wait">' + esc(sum.waiting || 0) + ' (' + esc(repPct(sum.waiting_pct)) + ')</strong></span>';
+      }
+      if ($('repResourceTbody')) {
+        $('repResourceTbody').innerHTML = resources.length
+          ? resources.map((r) => repRow(r.label || r.key || '', r)).join('')
+          : '<tr><td colspan="8" class="muted">Belum ada data resource pada periode ini.</td></tr>';
+      }
+      repRenderPenjamin(data.penjamin);
+    } catch (err) {
+      if (meta) meta.textContent = '';
+      toast('Gagal memuat laporan: ' + err.message, 'err');
+    }
+  }
+  async function openLaporan() {
+    await repLoad();
+  }
+
   /* ---------- prognas tb (sitb) ---------- */
   function ptToday() {
     const d = new Date();
@@ -6222,7 +6346,7 @@ let pendingClearCallback = false;
       return;
     }
     document.title = 'Integrasi SatuSehat — RIS-HLS PATROL';
-    const validHash = ['#prognas', '#eresume', '#immunization', '#hiv', '#gizi', '#radiologi', '#log'];
+    const validHash = ['#prognas', '#eresume', '#immunization', '#hiv', '#gizi', '#radiologi', '#log', '#laporan'];
     const tab = validHash.includes(location.hash) ? location.hash.slice(1) : 'dicom';
     setIntegrationTab(tab, false);
   }
@@ -6234,10 +6358,11 @@ let pendingClearCallback = false;
     if (tab === 'gizi') return '#gizi';
     if (tab === 'radiologi') return '#radiologi';
     if (tab === 'log') return '#log';
+    if (tab === 'laporan') return '#laporan';
     return '';
   }
   async function setIntegrationTab(tab, push) {
-    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi', 'log'];
+    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi', 'log', 'laporan'];
     integrationTab = validTab.includes(tab) ? tab : 'dicom';
     if ($('satusehat')) $('satusehat').style.display = integrationTab === 'dicom' ? '' : 'none';
     if ($('prognastb')) $('prognastb').style.display = integrationTab === 'prognas' ? '' : 'none';
@@ -6247,6 +6372,7 @@ let pendingClearCallback = false;
     if ($('gizitb')) $('gizitb').style.display = integrationTab === 'gizi' ? '' : 'none';
     if ($('radiologitb')) $('radiologitb').style.display = integrationTab === 'radiologi' ? '' : 'none';
     if ($('sslogtb')) $('sslogtb').style.display = integrationTab === 'log' ? '' : 'none';
+    if ($('sslaporantb')) $('sslaporantb').style.display = integrationTab === 'laporan' ? '' : 'none';
     if ($('intTabDicom')) $('intTabDicom').classList.toggle('active', integrationTab === 'dicom');
     if ($('intTabPrognas')) $('intTabPrognas').classList.toggle('active', integrationTab === 'prognas');
     if ($('intTabEresume')) $('intTabEresume').classList.toggle('active', integrationTab === 'eresume');
@@ -6255,6 +6381,7 @@ let pendingClearCallback = false;
     if ($('intTabGizi')) $('intTabGizi').classList.toggle('active', integrationTab === 'gizi');
     if ($('intTabRadiologi')) $('intTabRadiologi').classList.toggle('active', integrationTab === 'radiologi');
     if ($('intTabLog')) $('intTabLog').classList.toggle('active', integrationTab === 'log');
+    if ($('intTabLaporan')) $('intTabLaporan').classList.toggle('active', integrationTab === 'laporan');
     loadIntSummary();
     loadIntWorkers();
     if (push) {
@@ -6268,11 +6395,12 @@ let pendingClearCallback = false;
     else if (integrationTab === 'gizi') await openGizi();
     else if (integrationTab === 'radiologi') await openRadiologi();
     else if (integrationTab === 'log') await openLog();
+    else if (integrationTab === 'laporan') await openLaporan();
     else await openSatuSehat();
   }
   async function openIntegrationPage(tab) {
     if (currentRole !== 'admin') return;
-    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi', 'log'];
+    const validTab = ['prognas', 'eresume', 'immunization', 'hiv', 'gizi', 'radiologi', 'log', 'laporan'];
     const target = validTab.includes(tab) ? tab : 'dicom';
     if (!isIntegrationLocation()) {
       history.pushState({ integration: target }, '', basePath + 'integrasi-satusehat' + integrationTabHash(target));
@@ -6371,6 +6499,17 @@ let pendingClearCallback = false;
   if ($('intTabLog')) $('intTabLog').addEventListener('click', () => {
     history.pushState({ integration: 'log' }, '', basePath + 'integrasi-satusehat#log');
     setIntegrationTab('log', false);
+  });
+  if ($('intTabLaporan')) $('intTabLaporan').addEventListener('click', () => {
+    history.pushState({ integration: 'laporan' }, '', basePath + 'integrasi-satusehat#laporan');
+    setIntegrationTab('laporan', false);
+  });
+  if ($('btnRepLoad')) $('btnRepLoad').addEventListener('click', repLoad);
+  if ($('repDays')) $('repDays').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      repLoad();
+    }
   });
   if ($('btnLogRefresh')) $('btnLogRefresh').addEventListener('click', logLoad);
   if ($('logSearch')) $('logSearch').addEventListener('keydown', (e) => {
