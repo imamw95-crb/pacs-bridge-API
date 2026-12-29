@@ -516,6 +516,10 @@ sync berikutnya memakai `PUT`.
   di-retry otomatis hingga 3x dengan jeda 60 detik (`PACS_SATUSEHAT_429_RETRIES`,
   `PACS_SATUSEHAT_429_BACKOFF_SECS`). Jalankan worker massal satu per satu agar tidak
   menembus kuota SATUSEHAT.
+- **Log cron**: worker dijalankan cron dengan `--quiet`, sehingga `/var/log/pacs-satusehat.log`
+  hanya berisi **baris ringkasan** per run (`[tgl jam] <worker>: …`) — baris ringkasan ditulis
+  lewat `console::summary_line` karena `Console::line` dibungkam saat quiet. Detail per item ada
+  di `data/audit.log` & tab **Log Kirim** dashboard.
 - **Proteksi SIMRS**: semua request ke SIMRS diberi jarak minimum
   `PACS_SIMRS_MIN_INTERVAL_MS` (default `300` ms; `0` = tanpa jeda) memakai slot lintas
   proses `/opt/pacs-bridge/data/simrs-request.slot` + `flock`, jadi worker cron, dashboard,

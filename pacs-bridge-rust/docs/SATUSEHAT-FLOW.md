@@ -302,6 +302,10 @@ Dari `deploy/cron-pacs-satusehat-rust` dan `deploy/cron-pacs-prognas-rust`:
   (`PACS_SATUSEHAT_MIN_INTERVAL_MS`) dan HTTP 429 di-retry maks 3x dengan jeda 60 dtk
   (`PACS_SATUSEHAT_429_RETRIES`, `PACS_SATUSEHAT_429_BACKOFF_SECS`) — lihat `src/pacs/ss_http.rs`.
 - Log produksi: `/var/log/pacs-satusehat.log` (worker + DICOM) dan `/var/log/pacs-prognas.log`.
+  Worker cron memakai `--quiet` sehingga log hanya berisi **baris ringkasan** per run
+  (`[tgl jam] <worker>: …`, ditulis lewat `console::summary_line` — `Console::line` biasa
+  dibungkam saat quiet); detail per item tetap ada di `data/audit.log` dan dashboard
+  (Integrasi SatuSehat → Log Kirim).
 
 ## 6. Ringkasan, log & monitoring
 
