@@ -74,6 +74,7 @@ pub fn routes(route: &mut Router) {
 
     route.get("/satusehat/summary", satusehat::summary);
     route.get("/satusehat/report", satusehat::report);
+    route.get("/satusehat/nik-not-found", satusehat::nik_not_found);
     route.get("/satusehat/log", satusehat::log);
     route.get("/satusehat/log/errors", satusehat::log_errors);
     route.get("/satusehat/workers", satusehat::workers);

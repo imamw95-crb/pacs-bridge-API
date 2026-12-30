@@ -652,7 +652,21 @@ status di `data/*.json`; worker cron berbagi flock global `/tmp/pacs-satusehat-w
   tanggal kunjungan (`tanggal`/`tanggal_reg`/`study_date`; `imaging_study` memakai `study_date`
   di `satusehat-sent.json`); `penjamin` berisi rincian per penjamin E-Resume (kolom `eselon`,
   mis. `BPJS KESEHATAN`, asuransi, `PIII CASH`) dan Instruksi Gizi (kolom `penjamin`),
-  masing-masing dengan persentase. Tersedia di dashboard: tab **Laporan** halaman Integrasi
+  masing-masing dengan persentase. Laporan juga memuat blok `nik_not_found`
+  (`{"count": …, "items": [{"nama","no_rm","no_nik","status","message","is_nakes","logged_at"}]}`)
+  dari `data/nik-not-found.json` — catatan gagal resolve Patient/Practitioner IHS (pasien dan
+  nakes), tiap record wajib membawa `no_nik` + `eselon` (penjamin E-Resume); tampil sebagai
+  baris `resources` **NIK Tidak Ditemukan** dan tabel **NIK Tidak Ditemukan — Pasien & Nakes**
+  (kolom **No. KTP / NIK** + **Eselon / Penjamin**) di dashboard, mengikuti rentang `days`
+  laporan. Daftar terpisah: `GET /satusehat/nik-not-found?days=30` (`require_staff`) —
+  `window`/`count`/`total_all`/`items` untuk tab **Laporan NIK** (filter rentang hari, cari,
+  jenis pasien/nakes). Selain kegagalan bridge, worker Encounter/resource/generate juga
+  mencatat pesan SIMRS yang berarti NIK bermasalah (`Data IHS Nakes Tidak Ditemukan ... NIK …`,
+  `ID IHS Pasien Belum Ada`, `No KTP Pasien/Nakes Masih Kosong`, `NIK tidak valid`) lewat
+  `NikNotFoundService::record_from_results` — status `NIK_NOT_FOUND` / `NIK_KOSONG` /
+  `INVALID_NIK` / `NIK_NOT_FOUND_MPI`. Kegagalan lama dari `data/e-resume.json` bisa diisikan sekali
+  lewat `pacs-bridge-rust pacs:nik-not-found-backfill` (NIK pasien diambil dari cache IHS lalu
+  SIMRS). Tersedia di dashboard: tab **Laporan** halaman Integrasi
   SatuSehat (rentang hari default 30 + tombol **Muat laporan**).
 - **Pencarian**: `GET /satusehat/log?q=` mencocokkan RM/regno/nama/detail/pesan/UUID (semua kata
   harus cocok). Ketiga endpoint log/summary boleh diakses **sesi manager/operator atau
@@ -675,7 +689,10 @@ status di `data/*.json`; worker cron berbagi flock global `/tmp/pacs-satusehat-w
   (sumber key + `GET /satusehat/summary`).
 - Tool: `satusehat_errors` (kelompok error + cause + saran — panggil pertama),
   `satusehat_log_search` (cari 1 baris log per kejadian), `satusehat_status` (jumlah
-  terkirim/gagal/menunggu per resource), `satusehat_worker_runs` (event cron terbaru).
+  terkirim/gagal/menunggu per resource), `satusehat_worker_runs` (event cron terbaru),
+  `satusehat_nik_not_found` (log NIK & KTP pasien/nakes: `days`, `jenis`, `status`, `q`,
+  `limit` — sumber `GET /satusehat/nik-not-found`). `satusehat_status` kini juga memuat baris
+  `nik_not_found` (jumlah catatan log NIK) dari `GET /satusehat/summary`.
 - Bila VS Code belum memuat server: **Developer: Reload Window** lalu pastikan
   `pacs-satusehat-log` berstatus Running (panel MCP / Output "MCP: pacs-satusehat-log").
 - Uji tanpa MCP: `python tools/mcp-satusehat-log/server.py --call satusehat_errors "{\"days\":3,\"limit\":5}"`,

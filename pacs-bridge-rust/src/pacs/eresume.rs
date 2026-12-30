@@ -11,6 +11,7 @@ use crate::pacs::orthanc::encode;
 use crate::pacs::paths;
 use crate::pacs::patient_resolver::{self, PatientLookupError, PatientResolveInput};
 use crate::pacs::practitioner_map::PractitionerMapService;
+use crate::pacs::nik_not_found::NikNotFoundService;
 use crate::pacs::prognas::extract_fhir_error;
 use crate::pacs::satusehat::{self, SatusehatApi, SatusehatConfig};
 
@@ -371,6 +372,20 @@ impl ResumeService {
 
     pub fn get(&self, id: u64) -> Option<ResumeRecord> {
         self.load().records.into_iter().find(|rec| rec.id == id)
+    }
+
+    /// Peta `REGNO` (huruf besar) → `eselon`/penjamin dari E-Resume, untuk melengkapi log NIK.
+    pub fn eselon_by_regno(&self) -> std::collections::HashMap<String, String> {
+        let mut map = std::collections::HashMap::new();
+        for record in self.load().records {
+            let regno = record.regno.trim().to_uppercase();
+            let eselon = record.eselon.trim().to_owned();
+            if regno.is_empty() || eselon.is_empty() {
+                continue;
+            }
+            map.entry(regno).or_insert(eselon);
+        }
+        map
     }
 
     /// Cari E-Resume dengan Encounter SATUSEHAT untuk Regno yang sama (dipakai fallback Immunization).
@@ -943,7 +958,7 @@ impl ResumeService {
                     record.satusehat_patient_id = id;
                 }
                 Err(error) => {
-                    return Ok(patient_lookup_failure_result(record, &error, dry_run));
+                    return Ok(patient_lookup_failure_result(record, &error, dry_run, &input.nik));
                 }
             }
         }
@@ -1996,10 +2011,20 @@ fn patient_lookup_failure_result(
     record: &mut ResumeRecord,
     error: &PatientLookupError,
     dry_run: bool,
+    nik: &str,
 ) -> Value {
     let status = error.status_code();
     let message = error.to_string();
     if !dry_run {
+        let _ = NikNotFoundService::new().record(
+            &record.nama,
+            &record.rm,
+            nik,
+            &status,
+            &message,
+            false,
+            &record.eselon,
+        );
         record.satusehat_bridge_status = status.to_owned();
         record.satusehat_bridge_http_status = 0;
         record.satusehat_bridge_message = message.clone();
@@ -4005,12 +4030,23 @@ pub(crate) async fn find_practitioner(
         return Ok(Some((id, display)));
     }
     // Fallback: cari NIK dokter di SIMRS Personalia lalu lookup Practitioner SATUSEHAT by NIK.
+    let mut doctor_nik = String::new();
     if let Ok(Some(nik)) = satusehat::simrs_doctor_nik(config, name).await {
+        doctor_nik = nik.clone();
         if let Some((id, display)) = satusehat::satusehat_practitioner_by_nik(token, &nik).await? {
             let _ = PractitionerMapService::new().save(name, &nik, &id, &display, "nik_simrs");
             return Ok(Some((id, display)));
         }
     }
+    let _ = NikNotFoundService::new().record(
+        name,
+        "",
+        &doctor_nik,
+        "NIK_NOT_FOUND",
+        "Practitioner IHS dokter tidak ditemukan",
+        true,
+        "",
+    );
     Ok(None)
 }
 

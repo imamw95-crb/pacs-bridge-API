@@ -3,6 +3,7 @@ mod summary;
 pub(crate) use summary::summary_line;
 mod generate_resources;
 mod kfa_download;
+mod nik_not_found;
 mod notify_studies;
 mod pull_santesrv1;
 mod resend_encounters;

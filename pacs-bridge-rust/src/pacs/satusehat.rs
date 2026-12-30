@@ -1380,6 +1380,8 @@ impl EncounterResendService {
             let finished = audit::unix_seconds().max(0) as u64;
             remember_resend_results(&mut state, &results, finished);
             save_resend_state(&state)?;
+            let service = crate::pacs::nik_not_found::NikNotFoundService::new();
+            let _ = service.record_from_results(&self.config, &results).await;
         }
 
         Ok(json!({
@@ -1855,6 +1857,8 @@ impl ResourceResendService {
             let finished = audit::unix_seconds().max(0) as u64;
             remember_resource_results(&mut state, &results, finished);
             save_resource_resend_state(&state)?;
+            let service = crate::pacs::nik_not_found::NikNotFoundService::new();
+            let _ = service.record_from_results(&self.config, &results).await;
         }
 
         let tipe_label = options.tipe.trim();
@@ -2145,6 +2149,8 @@ impl ResourceGenerateService {
             let finished = audit::unix_seconds().max(0) as u64;
             remember_resource_results(&mut state, &results, finished);
             save_generate_resource_state(&state)?;
+            let service = crate::pacs::nik_not_found::NikNotFoundService::new();
+            let _ = service.record_from_results(&self.config, &results).await;
         }
 
         let tipe_label = options.tipe.trim();
@@ -3874,6 +3880,26 @@ pub(crate) async fn simrs_doctor_nik(
             "Gagal mencari data dokter di SIMRS Personalia.",
         )
     }))
+}
+
+/// Ambil NIK pasien dari SIMRS (`registrasi_v2`) berdasarkan No. RM.
+pub(crate) async fn simrs_patient_nik(
+    config: &SatusehatConfig,
+    rm: &str,
+) -> Result<Option<String>, BridgeError> {
+    if !config.configured() || rm.trim().is_empty() {
+        return Ok(None);
+    }
+    let mut client = SimrsClient::new(config);
+    client.login(&config.simrs_user, &config.simrs_password).await?;
+    let Some(patient_id) = client.registrasi_patient_id_by_rm(rm).await? else {
+        return Ok(None);
+    };
+    Ok(client
+        .registrasi_patient_nik(&patient_id)
+        .await?
+        .map(|nik| nik.trim().to_owned())
+        .filter(|nik| !nik.is_empty()))
 }
 
 /// Cari Practitioner IHS SATUSEHAT berdasarkan NIK (`identifier=https://fhir.kemkes.go.id/id/nik|NIK`).

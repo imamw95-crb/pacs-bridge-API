@@ -327,6 +327,19 @@ impl PatientIhsCache {
             .filter(|value| !value.is_empty())
     }
 
+    pub fn nik_of(&self, no_rkm_medis: &str) -> Option<String> {
+        let key = no_rkm_medis.trim();
+        if key.is_empty() {
+            return None;
+        }
+        let store = self.load();
+        store
+            .entries
+            .get(key)
+            .map(|entry| entry.nik.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    }
+
     pub fn save(&self, no_rkm_medis: &str, entry: &PatientIhsCacheEntry) -> Result<(), String> {
         let key = no_rkm_medis.trim();
         if key.is_empty() || entry.ihs_number.trim().is_empty() {

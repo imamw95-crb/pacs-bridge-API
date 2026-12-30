@@ -99,6 +99,10 @@ pub fn patient_ihs_cache_file() -> PathBuf {
     data_dir().join("patient-ihs-cache.json")
 }
 
+pub fn nik_not_found_file() -> PathBuf {
+    data_dir().join("nik-not-found.json")
+}
+
 pub fn expertise_dir() -> PathBuf {
     data_dir().join("expertise")
 }

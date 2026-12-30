@@ -2,10 +2,11 @@
 """MCP stdio server: periksa log & error sinkronisasi SATUSEHAT di RIS (hemat token).
 
 Tool yang disediakan (keluaran ringkas, bukan dump ribuan baris log):
-  satusehat_errors       - kelompok log gagal (jumlah, pola pesan, contoh record, cause + saran)
-  satusehat_log_search   - cari baris log (RM / regno / nama / UUID resource / kata kunci pesan)
-  satusehat_status       - ringkasan jumlah terkirim / gagal / menunggu per resource
-  satusehat_worker_runs  - event worker cron (audit log) terbaru
+  satusehat_errors         - kelompok log gagal (jumlah, pola pesan, contoh record, cause + saran)
+  satusehat_log_search     - cari baris log (RM / regno / nama / UUID resource / kata kunci pesan)
+  satusehat_status         - ringkasan jumlah terkirim / gagal / menunggu per resource
+  satusehat_worker_runs    - event worker cron (audit log) terbaru
+  satusehat_nik_not_found  - log NIK tidak ditemukan pasien/nakes (No. KTP/NIK, RM, eselon)
 
 Konfigurasi (environment):
   PACS_BRIDGE_URL       default http://10.4.0.10
@@ -223,6 +224,66 @@ def tool_status(args):
     return "\n".join(lines)
 
 
+def tool_nik_not_found(args):
+    days = int(args.get("days", 30))
+    data = api_get("/satusehat/nik-not-found", {"days": days})
+    window = data.get("window") or {}
+    items = data.get("items") or []
+    jenis = str(args.get("jenis") or "").strip().lower()
+    if jenis == "pasien":
+        items = [item for item in items if not item.get("is_nakes")]
+    elif jenis == "nakes":
+        items = [item for item in items if item.get("is_nakes")]
+    status = str(args.get("status") or "").strip().upper()
+    if status:
+        items = [item for item in items if str(item.get("status") or "").upper() == status]
+    needle = str(args.get("q") or "").strip().lower()
+    if needle:
+        items = [
+            item
+            for item in items
+            if needle
+            in " ".join(
+                str(item.get(key) or "")
+                for key in ("nama", "no_rm", "no_nik", "eselon", "status", "message")
+            ).lower()
+        ]
+    limit = max(1, min(500, int(args.get("limit", 25))))
+    shown = items[:limit]
+    nakes = sum(1 for item in items if item.get("is_nakes"))
+    without_nik = sum(1 for item in items if not str(item.get("no_nik") or "").strip())
+    lines = [
+        "{} catatan NIK tidak ditemukan | periode {} s/d {} ({} hari) | pasien={} nakes={} | tanpa-NIK={}".format(
+            len(items),
+            window.get("from") or "-",
+            window.get("to") or "-",
+            window.get("days") or days,
+            len(items) - nakes,
+            nakes,
+            without_nik,
+        )
+    ]
+    if not shown:
+        lines.append("Tidak ada catatan cocok (jenis={}, q={}).".format(jenis or "semua", args.get("q") or "-"))
+        return "\n".join(lines)
+    for item in shown:
+        lines.append(
+            "{} | {} | rm={} | nik={} | {} | {} | {} | eselon={}".format(
+                (item.get("logged_at") or "")[:19],
+                "NAKES" if item.get("is_nakes") else "PASIEN",
+                item.get("no_rm") or "-",
+                item.get("no_nik") or "(kosong)",
+                item.get("status") or "-",
+                clip(item.get("nama"), 45) or "-",
+                clip(item.get("message"), 120),
+                item.get("eselon") or "-",
+            )
+        )
+    if len(items) > len(shown):
+        lines.append("... {} catatan lain (naikkan limit atau pakai q=)".format(len(items) - len(shown)))
+    return "\n".join(lines)
+
+
 def tool_worker_runs(args):
     limit = int(args.get("limit", 10))
     data = api_get("/satusehat/log", {"resource": "worker", "limit": limit})
@@ -247,6 +308,7 @@ TOOL_HANDLERS = {
     "satusehat_log_search": tool_log_search,
     "satusehat_status": tool_status,
     "satusehat_worker_runs": tool_worker_runs,
+    "satusehat_nik_not_found": tool_nik_not_found,
 }
 
 TOOLS = [
@@ -311,6 +373,39 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "satusehat_nik_not_found",
+        "description": (
+            "Log NIK tidak ditemukan (log NIK & KTP): kegagalan resolve Patient/Practitioner IHS "
+            "untuk pasien dan nakes, tiap baris memuat No. KTP/NIK, No. RM, eselon/penjamin, "
+            "status, pesan, dan waktu. Dipakai untuk bukti/laporan ke Kemenkes."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "integer",
+                    "description": "Rentang hari ke belakang (1-365). Default 30.",
+                },
+                "jenis": {
+                    "type": "string",
+                    "description": "Filter jenis: pasien atau nakes (kosong = keduanya).",
+                },
+                "status": {
+                    "type": "string",
+                    "description": "Filter status: NIK_NOT_FOUND, NIK_NOT_FOUND_MPI, NIK_KOSONG, INVALID_NIK, INCOMPLETE_DEMOGRAPHICS (kosong = semua).",
+                },
+                "q": {
+                    "type": "string",
+                    "description": "Kata kunci: nama, No. RM, No. KTP/NIK, eselon, status, atau potongan pesan.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Jumlah baris ditampilkan (1-500). Default 25.",
+                },
+            },
+        },
+    },
 ]
 
 
@@ -325,7 +420,8 @@ def handle_request(message):
             "serverInfo": {"name": "pacs-satusehat-log", "version": "1.0.0"},
             "instructions": (
                 "Server log SATUSEHAT RIS. Mulai dari satusehat_errors untuk melihat pola error "
-                "(hemat token), lanjut satusehat_log_search untuk record tertentu."
+                "(hemat token), lanjut satusehat_log_search untuk record tertentu, dan "
+                "satusehat_nik_not_found untuk log NIK & KTP pasien/nakes."
             ),
         }
     if method in ("notifications/initialized", "notifications/cancelled"):

@@ -15,6 +15,7 @@ use crate::pacs::gizi::{GiziFilter, GiziService};
 use crate::pacs::immunization::{ImmunizationFilter, ImmunizationService};
 use crate::pacs::hiv::{HivFilter, HivService};
 use crate::pacs::medication::MedicationService;
+use crate::pacs::nik_not_found::NikNotFoundService;
 use crate::pacs::prognas::{PrognasFilter, PrognasService};
 use crate::pacs::report::{
     count_fields, date_in_window, eresume_extra_counts, last_days_window,
@@ -181,6 +182,14 @@ pub async fn summary(
             0,
             "Study DICOM terkirim (lihat tab DICOM Router untuk kandidat)",
         ),
+        resource_row(
+            "nik_not_found",
+            "NIK Tidak Ditemukan",
+            0,
+            NikNotFoundService::new().count() as u64,
+            0,
+            "Log pasien/nakes yang NIK-nya tak ditemukan (tab Laporan NIK)",
+        ),
     ];
 
     Ok(respond::ok(json!({
@@ -288,6 +297,8 @@ pub async fn report(
                 .count() as u64
         })
         .unwrap_or(0);
+    let nik_items = NikNotFoundService::new().list_window(&from, &to);
+    let nik_count = nik_items.len() as u64;
 
     let resources = vec![
         resource_row(
@@ -378,11 +389,20 @@ pub async fn report(
             0,
             "Study DICOM terkirim",
         ),
+        resource_row(
+            "nik_not_found",
+            "NIK Tidak Ditemukan",
+            0,
+            nik_count,
+            0,
+            "Log pasien/nakes yang NIK-nya tak ditemukan di MPI/SATUSEHAT",
+        ),
     ];
 
     let sum = |field: &str| -> u64 {
         resources
             .iter()
+            .filter(|row| row.get("key").and_then(Value::as_str) != Some("nik_not_found"))
             .filter_map(|row| row.get(field).and_then(Value::as_u64))
             .sum()
     };
@@ -398,6 +418,10 @@ pub async fn report(
         "basis": "total",
         "summary": summary,
         "resources": resources,
+        "nik_not_found": {
+            "count": nik_count,
+            "items": nik_items,
+        },
         "penjamin": [
             penjamin_section("eresume", "E-Resume (Composition)", "eselon", &eresume_items),
             penjamin_section("gizi", "Instruksi Gizi (NutritionOrder)", "penjamin", &gizi_items),
@@ -500,6 +524,31 @@ pub async fn workers(
     let items = crate::pacs::ss_log::worker_status(limit);
     Ok(respond::ok(json!({
         "total": items.len(),
+        "items": items,
+    })))
+}
+
+/// `GET /satusehat/nik-not-found` — log kegagalan NIK pasien/nakes
+/// (`data/nik-not-found.json`), tiap item memuat `no_nik`.
+pub async fn nik_not_found(
+    Extension(context): Extension<AuthContext>,
+    request: Request,
+) -> Result<Response, BridgeError> {
+    auth::require_staff(&context)?;
+    let query = respond::query_map(&request);
+    let days = parse_report_days(&respond::query_value(&query, "days"))?;
+    let (year, month, day, _, _, _) = audit::local_parts();
+    let (from, to) = last_days_window(days, (year, month, day));
+    let service = NikNotFoundService::new();
+    let items = service.list_window(&from, &to);
+    Ok(respond::ok(json!({
+        "window": {
+            "days": days,
+            "from": from,
+            "to": to,
+        },
+        "count": items.len(),
+        "total_all": service.count(),
         "items": items,
     })))
 }

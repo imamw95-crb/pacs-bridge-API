@@ -12,6 +12,7 @@ pub mod kfa_master;
 pub mod lock;
 pub mod medication;
 pub mod modality;
+pub mod nik_not_found;
 pub mod ollama;
 pub mod orthanc;
 pub mod paths;

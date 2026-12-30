@@ -146,6 +146,25 @@ Error yang sering muncul:
 | `Condition diagnosa belum tersedia` | Encounter ada tetapi Condition ICD-10 belum dikirim; cek Condition/encounter |
 | `Encounter ditunda ...` | Umur kunjungan <= 3 hari; tunggu SIMRS membuat Encounter |
 
+Gagal resolve Patient/Practitioner IHS (NIK tak ditemukan, pasien dan nakes) dicatat ke
+`data/nik-not-found.json` (per record: `nama`, `no_rm`, `no_nik` wajib, `status`, `message`,
+`is_nakes`, `eselon`, `logged_at`) dan direkap di `GET /satusehat/report` sebagai blok
+`nik_not_found` (`{"count", "items"}`) — baris **NIK Tidak Ditemukan** + tabel kolom
+**No. KTP / NIK** & **Eselon / Penjamin** di dashboard. Rentang tanggal mengikuti parameter
+`days` (default 30); daftar khusus tab **Laporan NIK**: `GET /satusehat/nik-not-found?days=30`.
+Kegagalan lama (status `INVALID_NIK` / `INCOMPLETE_DEMOGRAPHICS` /
+`NIK_NOT_FOUND_MPI` di `data/e-resume.json`, plus pesan NIK di state worker
+`resend-encounters-state.json` / `resend-resources-state.json` /
+`generate-resources-state.json`) diisikan sekali dengan
+`pacs-bridge-rust pacs:nik-not-found-backfill`; NIK pasien diambil dari
+`data/patient-ihs-cache.json` lalu SIMRS `registrasi_v2`
+(`registrasi_patient_id_by_rm` + `registrasi_patient_nik`). Untuk nakes, NIK diisi dari
+SIMRS Personalia (`simrs_doctor_nik`) saat Practitioner tidak ditemukan di SATUSEHAT, atau
+dibaca dari pesan SIMRS (`Data IHS Nakes Tidak Ditemukan di SATUSEHAT: NIK …, Nama (id_maskar …)`).
+Worker Encounter/resource/generate mencatat pesan NIK bermasalah otomatis lewat
+`NikNotFoundService::record_from_results` (status `NIK_NOT_FOUND`, `NIK_KOSONG`,
+`INVALID_NIK`, `NIK_NOT_FOUND_MPI`).
+
 ## 7. File kode utama
 
 - `src/pacs/encounter.rs` - payload Encounter/Condition, reuse detection, urutan validasi, kanonikalisasi ICD-10.
