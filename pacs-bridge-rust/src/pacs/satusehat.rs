@@ -2199,16 +2199,34 @@ fn interleave_pending(
     }
 }
 
+/// Path SIMRS kirim ulang satu resource. Tab Encounter & Obat punya endpoint sendiri; SIMRS
+/// membalas "Tipe resource tidak dikenal" untuk `kirim_resource/{regno}/Encounter`.
+fn resource_send_path(kind: &ResourceKind, regno: &str) -> String {
+    if kind.tipe == "Encounter" {
+        format!(
+            "{}{}",
+            SIMRS_KIRIM_ENCOUNTER_PATH,
+            encode_path_segment(regno)
+        )
+    } else if kind.obat {
+        format!("{}{}", SIMRS_KIRIM_OBAT_PATH, encode_path_segment(regno))
+    } else {
+        format!(
+            "{}{}/{}",
+            SIMRS_KIRIM_RESOURCE_PATH,
+            encode_path_segment(regno),
+            encode_path_segment(kind.tipe)
+        )
+    }
+}
+
 async fn send_resource_step(
     simrs: &mut SimrsClient,
     kind: &ResourceKind,
     regno: &str,
 ) -> ResendOutcome {
-    if kind.obat {
-        simrs.send_kirim_obat(regno).await
-    } else {
-        simrs.send_kirim_resource(regno, kind.tipe).await
-    }
+    let path = resource_send_path(kind, regno);
+    simrs.post_legacy(&path).await
 }
 
 /// Service kirim study Orthanc ke DICOM Router Kemenkes berdasarkan data terkirim SIMRS.
@@ -4979,21 +4997,6 @@ impl SimrsClient {
             SIMRS_KIRIM_ENCOUNTER_PATH,
             encode_path_segment(regno)
         );
-        self.post_legacy(&path).await
-    }
-
-    async fn send_kirim_resource(&mut self, regno: &str, tipe: &str) -> ResendOutcome {
-        let path = format!(
-            "{}{}/{}",
-            SIMRS_KIRIM_RESOURCE_PATH,
-            encode_path_segment(regno),
-            encode_path_segment(tipe)
-        );
-        self.post_legacy(&path).await
-    }
-
-    async fn send_kirim_obat(&mut self, regno: &str) -> ResendOutcome {
-        let path = format!("{}{}", SIMRS_KIRIM_OBAT_PATH, encode_path_segment(regno));
         self.post_legacy(&path).await
     }
 
@@ -8093,6 +8096,20 @@ mod tests {
         absorb_cookies(&mut cookies, &headers);
         assert_eq!(cookies.get("rsmpp_session").map(String::as_str), Some("last"));
         assert_eq!(cookies.len(), 1);
+    }
+
+    #[test]
+    fn resource_send_path_pakai_kirim_encounter_untuk_tab_encounter() {
+        let path = |tipe: &str| {
+            let kind = resource_kind(tipe).expect("jenis resource");
+            resource_send_path(kind, "A261208179")
+        };
+        assert_eq!(path("Encounter"), "/satusehat/kirim_encounter/A261208179");
+        assert_eq!(
+            path("Condition"),
+            "/satusehat/kirim_resource/A261208179/Condition"
+        );
+        assert_eq!(path("Obat"), "/satusehat/kirim_obat/A261208179");
     }
 
 }

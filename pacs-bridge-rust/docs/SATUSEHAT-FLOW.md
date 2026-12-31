@@ -137,10 +137,11 @@ status `Belum Terkirim`). Bridge memakai mekanisme resmi SIMRS yang sama dengan 
 4. **Jendela tanggal**: tanpa `--from/--to` rentangnya `--days N` hari penuh yang sudah lewat,
    berakhir **kemarin** (`--days 7` = H-7 .. H-1). **Kunjungan hari H tidak dikirim** karena
    datanya masih berubah (status/period, diagnosa, obat) dan bundle-nya pasti ditolak
-   SATUSEHAT; minimal data 24 jam sebelumnya yang diproses. Worker cron (`resend-encounters`,
-   `resend-resources`, `generate-resources`) memakai `--days 30` (H-30 .. H-1) supaya kunjungan
-   lama yang belum terkirim ikut terkirim ulang; tanpa `--days` CLI memakai `satusehat_days` di
-   Pengaturan (default 7). Rentang eksplisit
+   SATUSEHAT; minimal data 24 jam sebelumnya yang diproses. Worker cron `resend-encounters` dan
+   `resend-resources` memakai `--days 30` (H-30 .. H-1) supaya kunjungan lama yang belum terkirim
+   ikut terkirim ulang; `generate-resources` tetap `--days 7` karena `ambil_kunjungan_generate`
+   untuk 30 hari melewati timeout 30 dtk SIMRS (gagal senyap di cron). Tanpa `--days` CLI memakai
+   `satusehat_days` di Pengaturan (default 7). Rentang eksplisit
    `--from ... --to ...` dan pilihan manual (`--regno`/`items`) tetap boleh menyertakan hari H.
 5. **Anti-loop**: hasil tiap regno disimpan di `data/resend-encounters-state.json`; regno yang
    baru gagal dilewati daftar otomatis (`skipped_cooldown`) dengan backoff — gagal sistem 15 menit
@@ -228,7 +229,7 @@ ini dijalankan otomatis sebelum kirim:
 
 | Cara | Detail |
 |---|---|
-| Cron | `12,27,42,57 * * * * … pacs:generate-resources --quiet --days 30 --limit 25 --delay-ms 1000` (`flock` global) — setelah resend resource |
+| Cron | `12,27,42,57 * * * * … pacs:generate-resources --quiet --days 7 --limit 25 --delay-ms 1000` (`flock` global) — setelah resend resource |
 | Dashboard | Manager → Integrasi SatuSehat → tab **DICOM Router** → kartu **Kirim Ulang Resource** → tombol **⚙ Generate data** |
 | REST | `POST /satusehat/resources/generate` (body: `items`, `tipe`, `mode`, `days`/`from`+`to`, `jenis`, `eselon`, `limit`, `delay_ms`, `dry_run`) |
 | CLI | `pacs:generate-resources [--days 7] [--from dd/mm/yyyy --to dd/mm/yyyy] [--jenis Y|N] [--eselon bpjs|non] [--tipe Condition|Obat|...] [--mode baru|semua] [--limit 25] [--delay-ms 1000] [--regno A,B --tipe X] [--dry-run]` |
@@ -280,7 +281,7 @@ Dari `deploy/cron-pacs-satusehat-rust` dan `deploy/cron-pacs-prognas-rust`:
 | `*/15 * * * *` | `pacs:send-satusehat --quiet` | `data/satusehat-send.lock` (internal) |
 | `2,17,32,47 * * * *` | `pacs:resend-encounters --quiet --days 30 --limit 25 --delay-ms 1000` | `flock` global |
 | `7,22,37,52 * * * *` | `pacs:resend-resources --quiet --days 30 --limit 25 --delay-ms 1000` | `flock` global |
-| `12,27,42,57 * * * *` | `pacs:generate-resources --quiet --days 30 --limit 25 --delay-ms 1000` | `flock` global |
+| `12,27,42,57 * * * *` | `pacs:generate-resources --quiet --days 7 --limit 25 --delay-ms 1000` | `flock` global |
 | `5 * * * *` | `pacs:sync-e-resume --quiet --days 7 --limit 25` | `flock /tmp/pacs-satusehat-worker.lock` |
 | `10 * * * *` | `pacs:sync-prognas-tb --quiet --days 7 --limit 25` | `flock` global |
 | `15 * * * *` | `pacs:sync-immunization --quiet --days 7 --limit 25` | `flock` global |

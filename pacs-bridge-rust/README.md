@@ -165,11 +165,12 @@ dan REST. Audit: `satusehat.resend_encounter`.
 `--days N` hari penuh yang **sudah lewat** dan berakhir **kemarin** (`--days 7` = H-7 s.d. H-1) —
 kunjungan **hari H tidak dikirim** karena data kunjungan yang masih berjalan (status/period,
 diagnosa, obat) belum lengkap dan bundle-nya ditolak SATUSEHAT; minimal data 24 jam sebelumnya
-yang diproses. Worker cron (`pacs:resend-encounters`, `pacs:resend-resources`,
-`pacs:generate-resources`) memakai `--days 30` (H-30 s.d. H-1) supaya kunjungan lama yang belum
-terkirim ikut terkirim ulang; tanpa `--days` CLI memakai `satusehat_days` di Pengaturan (default
-7). Rentang eksplisit `--from ... --to ...` dan pilihan manual (`--regno`/`items`)
-tetap boleh menyertakan hari ini.
+yang diproses. Worker cron `pacs:resend-encounters` dan `pacs:resend-resources` memakai
+`--days 30` (H-30 s.d. H-1) supaya kunjungan lama yang belum terkirim ikut terkirim ulang;
+`pacs:generate-resources` tetap `--days 7` karena `ambil_kunjungan_generate` untuk 30 hari
+melewati timeout 30 dtk SIMRS (gagal senyap di cron). Tanpa `--days` CLI memakai
+`satusehat_days` di Pengaturan (default 7). Rentang eksplisit `--from ... --to ...` dan
+pilihan manual (`--regno`/`items`) tetap boleh menyertakan hari ini.
 
 **Kirim ulang semua resource (tab Monitoring V2)**: selain Encounter, halaman Monitoring V2
 punya 12 tab resource — Encounter, Condition, Observation, Procedure, AllergyIntolerance,
@@ -497,8 +498,8 @@ sync berikutnya memakai `PUT`.
   `pacs:resend-encounters` (Kirim Ulang Encounter belum terkirim dari monitoring V2) tiap 15
   menit menit `:02,:17,:32,:47`, `pacs:resend-resources` (tab resource Monitoring V2) menit
   `:07,:22,:37,:52`, dan `pacs:generate-resources` (tombol **Generate Data**) menit
-  `:12,:27,:42,:57` (ketiganya `--days 30 --limit 25 --delay-ms 1000`, rentang berakhir kemarin
-  — hari H tidak dikirim) dijalankan lebih dulu
+  `:12,:27,:42,:57` (ketiganya `--limit 25 --delay-ms 1000`, rentang berakhir kemarin — hari H
+  tidak dikirim; Encounter/Resource `--days 30`, Generate `--days 7`) dijalankan lebih dulu
   sebelum worker resource, dan per jam:
   `pacs:sync-e-resume` (`:05`), `pacs:sync-prognas-tb` (`:10`), `pacs:sync-immunization`
   (`:15`), `pacs:sync-medication` (`:20`), `pacs:sync-hiv` (`:25`), `pacs:sync-gizi` (`:30`),

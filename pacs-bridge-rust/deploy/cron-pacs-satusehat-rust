@@ -4,7 +4,7 @@
 # Hanya aktif bila `satusehat_enabled=true` di Pengaturan (data/settings.json) dan
 # URL/username/password SIMRS sudah diisi. Data SIMRS untuk DICOM Router diambil 7 hari
 # ke belakang (ubah lewat Pengaturan → SatuSehat → Rentang hari); worker kirim ulang
-# (Encounter/Resource/Generate) memakai rentang 30 hari ke belakang.
+# Encounter/Resource memakai rentang 30 hari ke belakang.
 # Study yang sudah dikirim dicatat di /opt/pacs-bridge/data/satusehat-sent.json.
 # Log: /var/log/pacs-satusehat.log
 #
@@ -14,7 +14,8 @@
 # - Semua request SIMRS diberi jarak minimum `PACS_SIMRS_MIN_INTERVAL_MS` (default 300 ms;
 #   slot lintas proses di data/simrs-request.slot).
 # - Request SATUSEHAT: rate limit + retry 429 diatur di ss_http.rs.
-# - Kirim ulang (Encounter/Resource/Generate) memakai rentang `--days 30` yang berakhir KEMARIN:
+# - Kirim ulang Encounter/Resource memakai rentang `--days 30` yang berakhir KEMARIN (Generate
+#   tetap `--days 7`: `ambil_kunjungan_generate` untuk 30 hari melewati timeout 30 dtk SIMRS):
 #   kunjungan hari H (< 24 jam) tidak disentuh karena status/period/diagnosanya masih berubah.
 #   Rentang eksplisit `--from ... --to ...` atau pilihan manual (`--regno`/`items`) tetap boleh
 #   menyertakan hari ini.
@@ -36,7 +37,7 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # Generate Data (tombol Generate Data tab resource Monitoring V2: siapkan baris lokal tra_*_satusehat
 # supaya bisa dikirim ulang; tanpa kirim): tiap 15 menit (:12, :27, :42, :57) setelah resend resource;
 # batas 25 (tipe|regno)/eksekusi; anti-loop di data/generate-resources-state.json.
-12,27,42,57 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:generate-resources --quiet --days 30 --limit 25 --delay-ms 1000 >> /var/log/pacs-satusehat.log 2>&1
+12,27,42,57 * * * * root /usr/bin/flock -w 1800 /tmp/pacs-satusehat-worker.lock /usr/bin/docker exec -u 33:33 pacs-bridge /app/pacs-bridge-rust pacs:generate-resources --quiet --days 7 --limit 25 --delay-ms 1000 >> /var/log/pacs-satusehat.log 2>&1
 # Resource SATUSEHAT: E-Resume, Prognas TB, Immunization, Medication/MedicationStatement, HIV, Gizi.
 # Semua worker memakai SATU lock global agar berjalan berurutan (tidak paralel) dan
 # menunggu antrean sebelumnya selesai.
